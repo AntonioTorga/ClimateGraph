@@ -57,7 +57,9 @@ data:
       Temperatura: {name: T2, unit: kelvin}
     # optional lifecycle knobs:
     save_to: "./data/wrf_processed.nc"   # write the loaded dataset to NetCDF
-    metadata: "./data/stations.csv"      # reader-specific extra (e.g. station coords)
+    metadata: "./data/stations.csv"      # station sidecar (coordinates, names)
+    station_key: station                 # the sidecar column holding the station id
+    station_name: nombre                 # the column holding its readable name
 ```
 
 **Readers by topology** (canonical name → what it reads):
@@ -65,6 +67,17 @@ data:
 - `PointSurface`: `dmc`, `sinca` (NetCDF); `station-per-file` (one CSV per station),
   `single-file` (one CSV, all stations), `variable-per-file` (one CSV per variable).
   CSV readers usually need a `metadata:` file for station coordinates.
+
+**Station names.** `station_name:` points at the sidecar column holding each
+station's readable name. Figures about one station are then titled and named
+after it instead of after its code — see **Naming** below. Without it nothing
+changes.
+
+```csv
+station,latitud,longitud,nombre
+330020,-33.44,-70.68,Quinta Normal
+330030,-33.38,-70.79,Pudahuel
+```
 
 **`vars` — three forms:**
 ```yaml
@@ -140,16 +153,26 @@ Every plot supports these **common** fields (from `BasePlotConfig`):
 | `filename` | override the auto-generated output name — see **Naming** below. |
 | plus matplotlib passthroughs: `figsize`, `title`, `xlabel`, `ylabel`, `format`, `dpi`, `linewidth`, `color`, … |
 
-### Naming (`type: custom`)
+### Naming
 
-`filename` and `title` may reference the axes a plot fans out over:
-`{var}`, `{domain}`, `{time}`.
+Applies to every plot type. `filename` and `title` may reference the axes a
+plot fans out over — `{var}`, `{domain}`, `{time}` — plus `{domain_key}`.
 
 ```yaml
 filename: "mychart"           # plain stem
 filename: "{var}/{domain}"    # template — subdirectories are created
 title:    "PM2.5 in {domain}"
 ```
+
+`{domain}` is how the domain *reads*: for a station fanned out of
+`one_for_each` it is the name from `station_name:` ("Quinta Normal"), and for
+anything else it is the key you wrote in the `domains:` block (`RM`,
+`Litoral`). `{domain_key}` is always that key, for when a name has to stay put
+as labels change. In a filename the name is made path-safe — accents folded,
+spaces to dashes, case kept — so "Peñalolén" writes as `Penalolen`.
+
+A token the vocabulary cannot supply is a config error naming what is
+available, rather than a traceback part-way through a run.
 
 A plain stem is kept as written, **plus** any fanning axis it does not already
 name — otherwise two figures would write to one path and only the last would

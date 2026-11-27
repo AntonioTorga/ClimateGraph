@@ -4,10 +4,11 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal
 
 import geopandas as gpd
-import pandas as pd
 import regionmask
 import shapely.geometry as gm
 from pydantic import BaseModel, model_validator
+
+from ClimateGraph.utils.table_utils import norm_key, read_table, resolve_column
 
 from .domain import Domain
 
@@ -47,6 +48,24 @@ class Attribute(Domain):
 
     config = AttributeConfig
     aliases = ["attribute", "attr"]
+
+    @property
+    def label(self) -> str:
+        """The station's name, when the filtered value turns out to be one.
+
+        A station id is the case worth resolving: ``estacion__330020`` is a
+        name the parser synthesised and it says nothing on a figure, whereas
+        "Quinta Normal" does. Everything else keeps the config key, because a
+        block the user named themselves (``RM``, ``Litoral``) is already a
+        better description than ``region=13`` would be.
+        """
+        field_value = self.domain_config.field_value
+        values = field_value if isinstance(field_value, list) else [field_value]
+
+        named = [self.station_labels.get(norm_key(v)) for v in values]
+        if named and all(n is not None for n in named):
+            return "+".join(named)
+        return self.name
 
     def _filter(self, data: "Data") -> "Data":
         """Keep the data where the field matches the configured value.
@@ -188,21 +207,13 @@ class PointsConfig(BaseDomainConfig):
 
     def _resolve_col(self, columns, logical: str, configured: str) -> str:
         """Find the CSV column for a logical field (configured name, else an alias)."""
-        lower = {c.lower(): c for c in columns}
-        for candidate in (configured, *_POINT_COL_ALIASES[logical]):
-            if candidate.lower() in lower:
-                return lower[candidate.lower()]
-        raise ValueError(
-            f"Points CSV is missing a '{logical}' column "
-            f"(looked for {configured!r} or {_POINT_COL_ALIASES[logical]}); "
-            f"has {list(columns)}."
-        )
+        return resolve_column(columns, logical, configured, _POINT_COL_ALIASES[logical])
 
     def resolve_points(self) -> list[tuple[str, float, float]]:
         """Return the points as ``[(name, lat, lon), ...]`` from inline or CSV."""
         if self.points is not None:
             return [(p.name, p.lat, p.lon) for p in self.points]
-        df = pd.read_csv(self.path)
+        df = read_table(self.path)
         name_c = self._resolve_col(df.columns, "name", self.name_col)
         lat_c = self._resolve_col(df.columns, "lat", self.lat_col)
         lon_c = self._resolve_col(df.columns, "lon", self.lon_col)
@@ -222,6 +233,19 @@ class Points(Domain):
 
     config = PointsConfig
     aliases = ["points", "pts"]
+
+    @property
+    def label(self) -> str:
+        """The point's own name, or the station name it turns out to be.
+
+        A fan-out expansion is about one point and the point list already
+        names it. The grouped case is about the whole set, which only the
+        config key names.
+        """
+        selected = self.domain_config.select_name
+        if selected is None:
+            return self.name
+        return self.station_labels.get(norm_key(selected), str(selected))
 
     def _filter(self, data: "Data") -> "Data":
         """Select a single site when this domain is one of a fan-out expansion.

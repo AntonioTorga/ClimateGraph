@@ -306,3 +306,66 @@ class TestShapefileConfig:
         cfg = ShapefileConfig(type="shp", path=fake, field_value="X")
         assert cfg.type == "shp"
         assert cfg.field_value == "X"
+
+
+class TestDomainLabel:
+    """How a domain reads on a figure, as opposed to how it is referenced.
+
+    The config key is a handle: a station fanned out of ``one_for_each`` is
+    called ``estacion__330020``, which says nothing on a title.
+    """
+
+    LABELS = {"330020": "Quinta Normal", "330030": "Pudahuel"}
+
+    def test_a_station_reads_as_its_name(self):
+        cfg = AttributeConfig(type="attr", field_name="site", field_value="330020")
+        dom = Attribute(
+            "estacion__330020", domain_config=cfg, station_labels=self.LABELS
+        )
+        assert dom.label == "Quinta Normal"
+
+    def test_an_integer_station_matches_a_string_key(self):
+        """The two sides of the join reach the label by different routes."""
+        cfg = AttributeConfig(type="attr", field_name="site", field_value=330020)
+        dom = Attribute(
+            "estacion__330020", domain_config=cfg, station_labels=self.LABELS
+        )
+        assert dom.label == "Quinta Normal"
+
+    def test_a_block_the_user_named_keeps_its_name(self):
+        """`RM` is a better description than `region=13` would be."""
+        cfg = AttributeConfig(type="attr", field_name="region", field_value=13)
+        dom = Attribute("RM", domain_config=cfg, station_labels=self.LABELS)
+        assert dom.label == "RM"
+
+    def test_a_station_with_no_declared_name_falls_back(self):
+        cfg = AttributeConfig(type="attr", field_name="site", field_value="999999")
+        dom = Attribute(
+            "estacion__999999", domain_config=cfg, station_labels=self.LABELS
+        )
+        assert dom.label == "estacion__999999"
+
+    def test_a_grouped_set_of_named_stations_joins_them(self):
+        cfg = AttributeConfig(
+            type="attr", field_name="site", field_value=["330020", "330030"]
+        )
+        dom = Attribute("estaciones", domain_config=cfg, station_labels=self.LABELS)
+        assert dom.label == "Quinta Normal+Pudahuel"
+
+    def test_a_fanned_out_point_reads_as_the_point(self):
+        cfg = PointsConfig(
+            type="points",
+            points=[{"name": "Torre", "lat": -33.4, "lon": -70.6}],
+            select_name="Torre",
+        )
+        assert Points("sitio", domain_config=cfg).label == "Torre"
+
+    def test_a_grouped_points_domain_reads_as_its_key(self):
+        """It is about the whole set, which only the config key names."""
+        cfg = PointsConfig(
+            type="points", points=[{"name": "Torre", "lat": -33.4, "lon": -70.6}]
+        )
+        assert Points("red", domain_config=cfg).label == "red"
+
+    def test_a_domain_that_cannot_describe_itself_still_names_itself(self):
+        assert All("todo", domain_config=AllConfig(type="all")).label == "todo"

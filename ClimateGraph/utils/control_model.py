@@ -118,6 +118,16 @@ class DataModel(BaseModel):
     cache_dir: Path | None = Field(default=None)
     # Where Reader._save writes the processed dataset, as a NetCDF file path.
     save_to: Path | None = Field(default=None)
+    # Station sidecar, for the point-surface CSV readers. Declared rather than
+    # left to `extra` so a misspelling is a config error, not a silent
+    # fallback to the reader's default.
+    metadata: Path | None = Field(default=None)
+    # The sidecar column holding the station id the data is keyed by.
+    # None keeps the reader's `default_station_key`.
+    station_key: str | None = Field(default=None)
+    # The sidecar column holding each station's display name, used for figure
+    # titles and filenames. None leaves figures named by the station id.
+    station_name: str | None = Field(default=None)
 
     @field_validator("topology")
     @classmethod

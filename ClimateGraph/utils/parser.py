@@ -10,6 +10,7 @@ import json
 import logging
 from pathlib import Path
 
+import pandas as pd
 import yaml
 from pydantic import ValidationError
 
@@ -18,7 +19,9 @@ from ClimateGraph.data.point_surface import PointSurface
 from ClimateGraph.domain import Domain
 from ClimateGraph.domain.domains import AttributeConfig, PointsConfig
 from ClimateGraph.plot import Plot
+from ClimateGraph.reader import Reader
 from ClimateGraph.utils.control_model import ControlFile
+from ClimateGraph.utils.table_utils import norm_key, read_table
 
 log = logging.getLogger(__name__)
 
@@ -57,6 +60,71 @@ def _expansion_entries(name: str, model) -> list[tuple[str, object]] | None:
             for value in model.field_value
         ]
     return None
+
+
+def _station_labels(data_models: dict) -> dict[str, str]:
+    """Read the display name of every station the control file can name.
+
+    A dataset declaring ``station_name`` points at the sidecar column holding
+    each station's human name. Resolved here, at parse time, rather than off
+    the read dataset: the station-scoped coordinates are reduced away long
+    before a figure is named, and knowing the labels before the first byte is
+    read is what lets them appear in a filename.
+
+    Parameters
+    ----------
+    data_models : dict
+        The validated ``data`` block, name to model.
+
+    Returns
+    -------
+    dict[str, str]
+        Canonicalised station id to display name, pooled over every dataset
+        that declares one. A domain filters whatever dataset a plot hands it,
+        so one pooled map is the right granularity.
+
+    Raises
+    ------
+    ValueError
+        If ``station_name`` or the station key names a column the sidecar has
+        not got.
+    """
+    labels: dict[str, str] = {}
+    for name, model in data_models.items():
+        column = getattr(model, "station_name", None)
+        if column is None:
+            continue
+        if model.metadata is None:
+            raise ValueError(
+                f"Dataset '{name}' sets station_name but no metadata sidecar "
+                "to read it from."
+            )
+        table = read_table(model.metadata)
+        reader_cls = Reader.get_reader_subclass(model.topology, model.reader)
+        key = model.station_key or getattr(reader_cls, "default_station_key", None)
+        for logical, col in (("station_key", key), ("station_name", column)):
+            if col not in table.columns:
+                raise ValueError(
+                    f"Dataset '{name}': {logical} {col!r} not in metadata "
+                    f"columns {list(table.columns)}."
+                )
+        for code, label in zip(table[key], table[column], strict=True):
+            if label is None or pd.isna(label):
+                continue
+            canonical = norm_key(code)
+            previous = labels.get(canonical)
+            if previous is not None and previous != str(label):
+                log.warning(
+                    "Station %s is named %r by one dataset and %r by another; "
+                    "keeping %r.",
+                    canonical,
+                    previous,
+                    str(label),
+                    previous,
+                )
+                continue
+            labels[canonical] = str(label)
+    return labels
 
 
 def _points_target(model: PointsConfig, cache: dict) -> PointSurface:
@@ -184,12 +252,20 @@ class Parser:
             reader_kwargs["load_mode"] = data_model.load_mode
             reader_kwargs["cache_dir"] = data_model.cache_dir or default_cache_dir
             reader_kwargs["save_to"] = data_model.save_to
+            # Declared fields, so absent from model_extra. Only the ones that
+            # were set, so an unset one still falls back to the reader default.
+            for field in ("metadata", "station_key", "station_name"):
+                value = getattr(data_model, field, None)
+                if value is not None:
+                    reader_kwargs[field] = value
 
             data_instance = Data.create(
                 _name, _topology, _reader, _path, _vars, _crs, reader_kwargs
             )
 
             data[_name] = data_instance
+
+        station_labels = _station_labels(valid.data)
 
         rewrite_map = {}
         if valid.domains:
@@ -213,7 +289,11 @@ class Parser:
                             f"dataset '{domain_model.resample_to}'."
                         )
                 domain_instance = Domain.create(
-                    domain_name, _type, domain_model, target_data=target_data
+                    domain_name,
+                    _type,
+                    domain_model,
+                    target_data=target_data,
+                    station_labels=station_labels,
                 )
                 domains[domain_name] = domain_instance
         if valid.plots:

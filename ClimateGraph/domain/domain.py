@@ -39,6 +39,7 @@ class Domain(RegistryMixin, ABC):
         type: str,
         domain_config: BaseModel,
         target_data: "Data | None" = None,
+        station_labels: dict[str, str] | None = None,
     ) -> "Domain":
         """Build a Domain of the subclass matching ``type``.
 
@@ -55,6 +56,10 @@ class Domain(RegistryMixin, ABC):
             resolves ``domain_config.resample_to`` (a dataset name) into the actual
             ``Data`` object and passes it here. ``None`` when the domain does no
             resampling. By default None.
+        station_labels : dict[str, str] | None, optional
+            Station id to display name, as resolved from the ``station_name``
+            column of a dataset's metadata sidecar. Used by ``label``. By
+            default None.
 
         Returns
         -------
@@ -69,6 +74,7 @@ class Domain(RegistryMixin, ABC):
             name,
             domain_config=domain_config,
             target_data=target_data,
+            station_labels=station_labels,
             **kwargs,
         )
 
@@ -77,6 +83,7 @@ class Domain(RegistryMixin, ABC):
         name: str,
         domain_config: BaseModel,
         target_data: "Data | None" = None,
+        station_labels: dict[str, str] | None = None,
         **kwargs,
     ):
         """Create a domain. ``target_data`` is the geometry to reproject onto, if any.
@@ -90,12 +97,32 @@ class Domain(RegistryMixin, ABC):
         target_data : Data | None, optional
             Resolved target dataset for the optional resample pre-step, or None
             when the domain does no resampling. By default None.
+        station_labels : dict[str, str] | None, optional
+            Station id to display name, consulted by ``label``. By default None.
         """
         self.domain_config = domain_config
 
         self.name = name
         self.domain_kwargs = kwargs
         self._resample_target = target_data
+        self.station_labels = station_labels or {}
+
+    @property
+    def label(self) -> str:
+        """How this domain reads on a figure.
+
+        The config key is a handle, not a description: a station fanned out of
+        ``one_for_each`` is called ``estacion__330020``, which says nothing on
+        a title. Subclasses describe what they actually select — a station's
+        name, a region, a pair of coordinates — and fall back to the key, so a
+        domain that cannot describe itself still names itself.
+
+        Returns
+        -------
+        str
+            The display name. May be empty, which names nothing.
+        """
+        return self.name
 
     @classmethod
     def check_domain_class(cls, type: str) -> bool:

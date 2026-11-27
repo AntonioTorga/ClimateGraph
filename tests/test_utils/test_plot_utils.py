@@ -10,6 +10,9 @@ from ClimateGraph.utils.plot_utils import (
     bin_statistic,
     compose_filename,
     nice_edges,
+    slugify,
+    template_vocabulary,
+    unknown_tokens,
 )
 
 
@@ -126,3 +129,38 @@ class TestComposeFilename:
     def test_a_different_extension_is_kept_and_the_format_appended(self):
         # The stem is the user's; only a matching suffix is absorbed.
         assert compose_filename("v1.2", self.TOKENS, [], "png") == "v1.2.png"
+
+
+class TestSlugify:
+    @pytest.mark.parametrize(
+        ("label", "expected"),
+        [
+            ("Quinta Normal", "Quinta-Normal"),
+            # Folded, not dropped: "Pealoln" would be unreadable.
+            ("Peñalolén", "Penalolen"),
+            ("Cerro Navia / Norte", "Cerro-Navia-Norte"),
+            ("Las Condes  ", "Las-Condes"),
+            ("330020", "330020"),
+            ("", ""),
+        ],
+    )
+    def test_a_display_name_becomes_a_path_fragment(self, label, expected):
+        assert slugify(label) == expected
+
+    def test_case_is_preserved(self):
+        """Folding it would rename every output a user already has."""
+        assert slugify("RM") == "RM"
+
+    def test_a_slug_holds_nothing_a_path_would_object_to(self):
+        assert "/" not in slugify("A/B")
+        assert " " not in slugify("A B")
+
+
+class TestTemplateVocabulary:
+    def test_domain_key_is_usable_though_it_is_not_an_axis(self):
+        """It renders the `domains` axis differently, it does not fan out."""
+        assert "domain_key" in template_vocabulary()
+        assert unknown_tokens("{domain}-{domain_key}") == []
+
+    def test_an_unknown_token_is_still_reported(self):
+        assert unknown_tokens("{estacion}") == ["estacion"]

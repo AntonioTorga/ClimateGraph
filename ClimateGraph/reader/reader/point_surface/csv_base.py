@@ -11,8 +11,14 @@ from pathlib import Path
 import pandas as pd
 import xarray as xr
 
+from ClimateGraph.utils.table_utils import norm_key, read_table
+
 from ..reader import ReadSpec
 from .default import DefaultPointSurfaceReader
+
+# The canonical coordinate a station's display name lands on, whatever the
+# metadata column was called.
+STATION_NAME_COORD = "station_name"
 
 
 class CSVPointSurfaceReader(DefaultPointSurfaceReader):
@@ -98,6 +104,7 @@ class CSVPointSurfaceReader(DefaultPointSurfaceReader):
                 f"{list(meta.columns)}."
             )
         meta = meta.set_index(key).rename(columns=cls.latlon_aliases)
+        meta = cls._canonical_station_name(meta, spec)
 
         # Normalise the metadata index to the canonical join key and drop any
         # duplicate stations (keep first) so reindex can align unambiguously.
@@ -111,25 +118,54 @@ class CSVPointSurfaceReader(DefaultPointSurfaceReader):
             ds = ds.assign_coords({col: ("site", meta[col].to_numpy())})
         return ds
 
+    @classmethod
+    def _canonical_station_name(cls, meta: pd.DataFrame, spec: ReadSpec):
+        """Rename the declared display-name column to ``station_name``.
+
+        A dataset that declares ``station_name: nombre`` gets that column
+        under one fixed coordinate name, so everything downstream can look for
+        ``station_name`` without knowing what the sidecar called it. Datasets
+        that declare nothing are untouched.
+
+        Parameters
+        ----------
+        meta : pd.DataFrame
+            The metadata table, already indexed by the station key.
+        spec : ReadSpec
+            Carries ``station_name`` in ``extras`` when the data block set it.
+
+        Returns
+        -------
+        pd.DataFrame
+            The table, with the display-name column canonically named.
+
+        Raises
+        ------
+        ValueError
+            If the declared column is not in the table.
+        """
+        column = spec.extras.get("station_name")
+        if column is None:
+            return meta
+        if column == STATION_NAME_COORD:
+            return meta
+        if column not in meta.columns:
+            raise ValueError(
+                f"{cls.__name__}: station_name {column!r} not in metadata "
+                f"columns {list(meta.columns)}."
+            )
+        return meta.rename(columns={column: STATION_NAME_COORD})
+
     @staticmethod
     def _read_metadata(path: Path) -> pd.DataFrame:
         """Read the metadata sidecar — Excel by suffix, else CSV."""
-        if path.suffix.lower() in (".xlsx", ".xls"):
-            return pd.read_excel(path, engine="openpyxl")
-        return pd.read_csv(path)
+        return read_table(path)
 
     @staticmethod
     def _norm_site_key(value) -> str:
         """Canonicalise a station id for the metadata join.
 
-        Numeric ids (whether stored as ``int``, ``float`` like ``109.0``, or
-        the string ``"104"``) collapse to their integer string form so that a
-        filename stem matches an ``int`` metadata id. Everything else is
-        stringified and stripped. Subclasses with text station names (e.g.
-        variable-per-file with accented headers) override this.
+        Subclasses with text station names (e.g. variable-per-file with
+        accented headers) override this.
         """
-        try:
-            f = float(value)
-        except (ValueError, TypeError):
-            return str(value).strip()
-        return str(int(f)) if f == int(f) else str(f)
+        return norm_key(value)

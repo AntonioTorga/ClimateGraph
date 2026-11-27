@@ -32,8 +32,6 @@ from ClimateGraph.utils.general_utils import (
     TimeUnitEnum,
     angular_ticks,
     expand,
-    interval_stamp,
-    manage_time_interval,
     normalize_time,
     to_angular,
 )
@@ -41,6 +39,7 @@ from ClimateGraph.utils.geo_utils import pad_extent
 from ClimateGraph.utils.plot_utils import (
     AXIS_TOKENS,
     compose_filename,
+    template_vocabulary,
     unknown_tokens,
 )
 
@@ -109,6 +108,36 @@ class BasePlotConfig(BaseModel):
             return [v]
         return v
 
+    @model_validator(mode="after")
+    def check_name_templates(self) -> "BasePlotConfig":
+        """Reject a filename or title naming a token no figure can supply.
+
+        Checked here rather than at render time so a typo is an error naming
+        the vocabulary, instead of a KeyError part-way through a run that has
+        already written half its figures.
+        """
+        available = template_vocabulary()
+        kind = getattr(self, "type", type(self).__name__)
+        for field, template in (
+            ("filename", self.filename),
+            ("title", (self.model_extra or {}).get("title")),
+        ):
+            if not isinstance(template, str):
+                continue
+            try:
+                unknown = unknown_tokens(template)
+            except ValueError as err:
+                raise ValueError(
+                    f"{kind} plot: {field} {template!r} is not a usable "
+                    f"template ({err})."
+                ) from err
+            if unknown:
+                raise ValueError(
+                    f"{kind} plot: {field} references unknown token(s) "
+                    f"{unknown}. Available: {available}."
+                )
+        return self
+
     @field_validator("grid", mode="before")
     @classmethod
     def _coerce_grid(cls, v):
@@ -173,7 +202,7 @@ class Timeseries(Plot):
         data_names = self.plot_config.data
         first = self.data[data_names[0]]
 
-        for dom_name, dom in domains.items():
+        for dom in domains.values():
             # Apply the domain to each raw Data object (Data -> Data; resample
             # domains reproject here), then time-filter. Canonical var names — no
             # {var}__{dataset} mangling; each dataset is handled on its own.
@@ -213,9 +242,7 @@ class Timeseries(Plot):
 
                 ax.legend()
 
-                title = self.plot_kwargs.get(
-                    "title", f"Timeseries comparison of {variable}"
-                )
+                tokens, file_tokens = self.figure_tokens(dom, variable, time_interval)
                 xlabel = self.plot_kwargs.get("xlabel", "Time")
                 ylabel = self.plot_kwargs.get(
                     "ylabel", _unit_label(variable, label_unit)
@@ -223,16 +250,14 @@ class Timeseries(Plot):
 
                 ax.set_xlabel(xlabel)
                 ax.set_ylabel(ylabel)
-                figure.suptitle(title)
+                figure.suptitle(
+                    self.compose_title(f"Timeseries comparison of {variable}", tokens)
+                )
 
-                start, end = manage_time_interval(time_interval)
-                start = "start" if start is None else start.strftime("%d-%m-%Y")
-                end = "end" if end is None else end.strftime("%d-%m-%Y")
                 format = self.plot_kwargs.get("format", "jpg")
-                filename = (
-                    f"ts-{dom_name}-{variable}-{start}_{end}.{format}"
-                    if self.plot_config.filename is None
-                    else self.plot_config.filename
+                template = self.plot_config.filename or "ts-{domain}-{var}-{time}"
+                filename = compose_filename(
+                    template, file_tokens, self.active_axes(), format
                 )
 
                 self._finalize(figure, filename)
@@ -292,7 +317,7 @@ class Scatter(Plot):
         domains = self.resolve_domains()
         x_name, y_name = self.plot_config.data
 
-        for dom_name, dom in domains.items():
+        for dom in domains.values():
             prepared = {}
             for ds_name in (x_name, y_name):
                 d = self.data[ds_name]
@@ -331,9 +356,10 @@ class Scatter(Plot):
                     math.ceil(np.nanmax([np.nanmax(x_var), np.nanmax(y_var)])),
                 )
 
-                title = self.plot_kwargs.get(
-                    "title",
+                tokens, file_tokens = self.figure_tokens(dom, variable, time_interval)
+                title = self.compose_title(
                     f"Scatter comparison of {variable} between {x_name} and {y_name}",
+                    tokens,
                 )
                 xlabel = self.plot_kwargs.get(
                     "xlabel", f"{_unit_label(variable, unit)}, {x_name}"
@@ -354,14 +380,10 @@ class Scatter(Plot):
                 x = [min_val + x * (max_val - min_val) / 5 for x in range(5 + 1)]
                 ax.plot(x, x)
 
-                start, end = manage_time_interval(time_interval)
-                start = "start" if start is None else start.strftime("%d-%m-%Y")
-                end = "end" if end is None else end.strftime("%d-%m-%Y")
                 format = self.plot_kwargs.get("format", "jpg")
-                filename = (
-                    f"scatter-{dom_name}-{variable}-{start}_{end}.{format}"
-                    if self.plot_config.filename is None
-                    else self.plot_config.filename
+                template = self.plot_config.filename or "scatter-{domain}-{var}-{time}"
+                filename = compose_filename(
+                    template, file_tokens, self.active_axes(), format
                 )
                 self._finalize(figure, filename)
 
@@ -423,7 +445,7 @@ class SpatialOverlay(Plot):
         if not domains:
             domains = {"": None}
 
-        for dom_name, dom in domains.items():
+        for dom in domains.values():
             base_dom = dom.apply(base) if dom is not None else base
             superposed_dom = dom.apply(superposed) if dom is not None else superposed
             for var in vars:
@@ -468,8 +490,13 @@ class SpatialOverlay(Plot):
                 if self.plot_config.borders:
                     ax.add_feature(cfeature.BORDERS)
 
+                tokens, file_tokens = self.figure_tokens(dom, var, time_interval)
                 figure.suptitle(
-                    f"Spatial overlay comparison of {var} between {base.name} and {superposed.name}"
+                    self.compose_title(
+                        f"Spatial overlay comparison of {var} between "
+                        f"{base.name} and {superposed.name}",
+                        tokens,
+                    )
                 )
 
                 vmin, vmax = (
@@ -537,14 +564,13 @@ class SpatialOverlay(Plot):
                     sm, ax=ax, orientation="vertical", label=_unit_label(var, unit)
                 )
 
-                start, end = manage_time_interval(time_interval)
-                start = "start" if start is None else start.strftime("%d-%m-%Y")
-                end = "end" if end is None else end.strftime("%d-%m-%Y")
                 format = self.plot_kwargs.get("format", "jpg")
-                filename = (
-                    f"spatial_overlay-{dom_name}-{var}-{base.name}-{superposed.name}-{start}_{end}.{format}"
-                    if self.plot_config.filename is None
-                    else self.plot_config.filename
+                template = self.plot_config.filename or (
+                    "spatial_overlay-{domain}-{var}-"
+                    f"{base.name}-{superposed.name}" + "-{time}"
+                )
+                filename = compose_filename(
+                    template, file_tokens, self.active_axes(), format
                 )
 
                 self._finalize(figure, filename)
@@ -613,7 +639,7 @@ class SpatialMap(Plot):
         # RegularGrid renders as a filled contour, everything else as points.
         is_grid = isinstance(data, RegularGrid)
 
-        for dom_name, dom in domains.items():
+        for dom in domains.values():
             data_dom = dom.apply(data) if dom is not None else data
             for var in vars:
                 data_var = data_dom.obj[var]
@@ -644,10 +670,9 @@ class SpatialMap(Plot):
                 if self.plot_config.borders:
                     ax.add_feature(cfeature.BORDERS)
 
+                tokens, file_tokens = self.figure_tokens(dom, var, time_interval)
                 figure.suptitle(
-                    self.plot_kwargs.get(
-                        "title", f"Spatial map of {var} for {data.name}"
-                    )
+                    self.compose_title(f"Spatial map of {var} for {data.name}", tokens)
                 )
 
                 vmin, vmax = np.nanmin(data_var), np.nanmax(data_var)
@@ -699,14 +724,12 @@ class SpatialMap(Plot):
                     sm, ax=ax, orientation="vertical", label=_unit_label(var, unit)
                 )
 
-                start, end = manage_time_interval(time_interval)
-                start = "start" if start is None else start.strftime("%d-%m-%Y")
-                end = "end" if end is None else end.strftime("%d-%m-%Y")
                 format = self.plot_kwargs.get("format", "jpg")
-                filename = (
-                    f"spatial_map-{dom_name}-{var}-{data.name}-{start}_{end}.{format}"
-                    if self.plot_config.filename is None
-                    else self.plot_config.filename
+                template = self.plot_config.filename or (
+                    f"spatial_map-{{domain}}-{{var}}-{data.name}" + "-{time}"
+                )
+                filename = compose_filename(
+                    template, file_tokens, self.active_axes(), format
                 )
 
                 self._finalize(figure, filename)
@@ -771,7 +794,7 @@ class TimeCycle(Plot):
         first = self.data[data_names[0]]
         reference = data_names[0]  # gets the ± std band
 
-        for dom_name, dom in domains.items():
+        for dom in domains.values():
             # Domain applied to each raw Data (resample domains reproject here);
             # optional timestep pre-aggregation is applied uniformly so each period
             # contributes one value per bucket, then groupby builds the cycle.
@@ -826,8 +849,9 @@ class TimeCycle(Plot):
                             alpha=0.2,
                         )
 
-                title = self.plot_kwargs.get(
-                    "title", f"{time_bucket.capitalize()} cycle of {variable}"
+                tokens, file_tokens = self.figure_tokens(dom, variable, time_interval)
+                title = self.compose_title(
+                    f"{time_bucket.capitalize()} cycle of {variable}", tokens
                 )
                 xlabel = self.plot_kwargs.get("xlabel", time_bucket.capitalize())
                 ylabel = self.plot_kwargs.get(
@@ -841,14 +865,12 @@ class TimeCycle(Plot):
                 ax.legend()
                 figure.suptitle(title)
 
-                start, end = manage_time_interval(time_interval)
-                start = "start" if start is None else start.strftime("%d-%m-%Y")
-                end = "end" if end is None else end.strftime("%d-%m-%Y")
                 fmt = self.plot_kwargs.get("format", "jpg")
-                filename = (
-                    f"cycle-{time_bucket}-{dom_name}-{variable}-{start}_{end}.{fmt}"
-                    if self.plot_config.filename is None
-                    else self.plot_config.filename
+                template = self.plot_config.filename or (
+                    f"cycle-{time_bucket}" + "-{domain}-{var}-{time}"
+                )
+                filename = compose_filename(
+                    template, file_tokens, self.active_axes(), fmt
                 )
 
                 self._finalize(figure, filename)
@@ -934,30 +956,6 @@ class CustomPlotConfig(BasePlotConfig, ExpandableModel):
         if field == "domains" and not self.domains:
             return [""]
         return super().expansion_values(field)
-
-    @model_validator(mode="after")
-    def check_name_templates(self) -> "CustomPlotConfig":
-        """Reject a filename or title naming a token no figure can supply."""
-        available = sorted(AXIS_TOKENS.values())
-        for field, template in (
-            ("filename", self.filename),
-            ("title", (self.model_extra or {}).get("title")),
-        ):
-            if not isinstance(template, str):
-                continue
-            try:
-                unknown = unknown_tokens(template)
-            except ValueError as err:
-                raise ValueError(
-                    f"custom plot: {field} {template!r} is not a usable "
-                    f"template ({err})."
-                ) from err
-            if unknown:
-                raise ValueError(
-                    f"custom plot: {field} references unknown token(s) "
-                    f"{unknown}. Available: {available}."
-                )
-        return self
 
     @model_validator(mode="after")
     def check_angular_needs_polar(self) -> "CustomPlotConfig":
@@ -1046,11 +1044,12 @@ class Custom(Plot):
             )
             self._render_composition(slots)
 
-    def _active_axes(self) -> list[str]:
+    def active_axes(self) -> list[str]:
         """Token names of the axes that fan this plot out.
 
-        An axis contributing one value distinguishes nothing, so a plot that
-        renders once is named exactly as it was written.
+        Read off the expansion machinery rather than the base's config counts,
+        since a custom plot fans out through ``expand`` and its ``domains``
+        axis has a one-slot empty case the counts would miss.
         """
         return [
             token
@@ -1370,22 +1369,12 @@ class Custom(Plot):
             if plot_var is not None
             else "+".join(dict.fromkeys(str(v) for v in used_vars))
         )
-        # One vocabulary for both a title and a filename, singular because
-        # each names one figure.
-        tokens = {
-            "time": interval_stamp(time_interval),
-            "domain": dom_name,
-            "var": var_token,
-        }
+        tokens, file_tokens = self.figure_tokens(dom, var_token, time_interval)
 
         # No suppression: check_name_templates already rejected a token this
         # cannot supply, so a failure here is worth seeing.
-        figure.suptitle(self.plot_kwargs.get("title", self.name).format(**tokens))
+        figure.suptitle(self.compose_title(self.name, tokens))
 
-        template = self.plot_config.filename
-        filename = (
-            f"custom-{dom_name}-{var_token}-{tokens['time']}.{fmt}"
-            if template is None
-            else compose_filename(template, tokens, self._active_axes(), fmt)
-        )
+        template = self.plot_config.filename or "custom-{domain}-{var}-{time}"
+        filename = compose_filename(template, file_tokens, self.active_axes(), fmt)
         self._finalize(figure, filename)

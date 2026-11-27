@@ -19,7 +19,8 @@ from matplotlib.projections.polar import PolarAxes
 
 from ClimateGraph.data import Data
 from ClimateGraph.domain import Domain
-from ClimateGraph.utils.general_utils import normalize_time
+from ClimateGraph.utils.general_utils import interval_stamp, normalize_time
+from ClimateGraph.utils.plot_utils import slugify
 from ClimateGraph.utils.registry import RegistryMixin
 
 log = logging.getLogger(__name__)
@@ -246,6 +247,79 @@ class Plot(RegistryMixin, ABC):
             * len(self.resolve_domains())
             * (len(plot_vars) if plot_vars else 1)
         )
+
+    def active_axes(self) -> list[str]:
+        """Token names of the axes that fan this plot out.
+
+        An axis contributing one value distinguishes nothing, so a plot that
+        renders once is named exactly as it was written.
+
+        Returns
+        -------
+        list[str]
+            The token names, in the order the vocabulary declares them.
+        """
+        plot_vars = self.plot_config.vars
+        counts = {
+            "time": len(normalize_time(getattr(self.plot_config, "time", None))),
+            "domain": len(self.resolve_domains()),
+            "var": len(plot_vars) if plot_vars else 1,
+        }
+        return [token for token, count in counts.items() if count > 1]
+
+    def figure_tokens(
+        self, dom: Domain | None, var_token: str, time_interval: str | None
+    ) -> tuple[dict, dict]:
+        """The template vocabulary for one figure, to read and to save under.
+
+        Two dicts rather than one because a title and a path want different
+        things from the same name: "Quinta Normal" belongs in a title and
+        ``quinta-normal`` in a filename. Only the values differ — the keys are
+        the same vocabulary, so one template works in both places.
+
+        Parameters
+        ----------
+        dom : Domain | None
+            The domain this figure runs under, or None for the no-op slot.
+        var_token : str
+            How the variable (or variables) read on this figure.
+        time_interval : str | None
+            The interval being rendered, or None for the whole record.
+
+        Returns
+        -------
+        tuple[dict, dict]
+            Tokens for a title, then the same tokens made safe for a path.
+        """
+        label = dom.label if dom is not None else ""
+        key = dom.name if dom is not None else ""
+        display = {
+            "time": interval_stamp(time_interval),
+            "domain": label,
+            "domain_key": key,
+            "var": var_token,
+        }
+        # Only the names a user may have written land in a path; the stamp and
+        # the variable are filename-safe as they are built.
+        safe = {**display, "domain": slugify(label), "domain_key": slugify(key)}
+        return display, safe
+
+    def compose_title(self, default: str, tokens: dict) -> str:
+        """The figure's title, formatted from its tokens.
+
+        Parameters
+        ----------
+        default : str
+            The title to use when the config declares none.
+        tokens : dict
+            The display vocabulary from ``figure_tokens``.
+
+        Returns
+        -------
+        str
+            The title. A config template with no fields comes back unchanged.
+        """
+        return self.plot_kwargs.get("title", default).format(**tokens)
 
     def figure_kwargs(self, **defaults) -> dict:
         """Build the kwargs for ``plt.figure`` from ``plot_kwargs``.

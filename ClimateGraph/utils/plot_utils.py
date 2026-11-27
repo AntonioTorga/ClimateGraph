@@ -4,6 +4,7 @@ Histogram geometry, the choice of bin boundaries, and output naming — kept
 apart from the primitives that draw and the plots that write.
 """
 
+import re
 from pathlib import Path
 from string import Formatter
 
@@ -11,10 +12,58 @@ import numpy as np
 from matplotlib.ticker import MaxNLocator
 
 from ClimateGraph.utils.general_utils import ReductionMethodEnum
+from ClimateGraph.utils.table_utils import strip_accents
 
 # The vocabulary a `filename:` or `title:` template may reference, singular
-# because that is how one figure reads.
+# because that is how one figure reads. Keyed by the config field that fans
+# the axis out, which is how an active axis is detected.
 AXIS_TOKENS = {"time": "time", "domains": "domain", "vars": "var"}
+
+# Tokens a template may use that are not axes of their own, but another
+# rendering of one. `domain` reads as a display name, which is what a figure
+# wants; `domain_key` is the control file's handle, for whoever needs the
+# name to stay put as labels change.
+EXTRA_TOKENS = ("domain_key",)
+
+# Which axis each extra token spells, so a template naming an axis in any of
+# its spellings counts as having named it.
+TOKEN_AXIS = {"domain_key": "domain"}
+
+# What a filename may hold, as opposed to what a title may.
+_UNSAFE = re.compile(r"[^A-Za-z0-9._-]+")
+
+
+def template_vocabulary() -> list[str]:
+    """Every token name a ``filename:`` or ``title:`` may reference.
+
+    Returns
+    -------
+    list[str]
+        The names, sorted, as the config-time error message lists them.
+    """
+    return sorted({*AXIS_TOKENS.values(), *EXTRA_TOKENS})
+
+
+def slugify(text) -> str:
+    """Reduce a display name to something that belongs in a filename.
+
+    Accents are folded rather than dropped, so ``"Peñalolén"`` stays legible
+    as ``Penalolen`` instead of losing letters. Runs of anything else collapse
+    to a single dash. Case is left alone: it is a choice the name made, and
+    folding it would rename every output that already exists.
+
+    Parameters
+    ----------
+    text : Any
+        The display name. Stringified, so a numeric station id is fine.
+
+    Returns
+    -------
+    str
+        The slug. Empty input gives an empty slug.
+    """
+    folded = strip_accents(str(text))
+    return _UNSAFE.sub("-", folded).strip("-")
 
 
 def unknown_tokens(template: str) -> list[str]:
@@ -39,7 +88,7 @@ def unknown_tokens(template: str) -> list[str]:
         If the template's braces are malformed.
     """
     referenced = {name for _, name, _, _ in Formatter().parse(template) if name}
-    return sorted(referenced - set(AXIS_TOKENS.values()))
+    return sorted(referenced - set(template_vocabulary()))
 
 
 def compose_filename(
@@ -50,7 +99,9 @@ def compose_filename(
     A template (anything containing ``{}`` fields) is formatted from
     ``tokens``; a plain string is kept as the stem it was written as. Either
     way every active axis the result does not already name is appended, since
-    two figures differing only in that axis would otherwise overwrite.
+    two figures differing only in that axis would otherwise overwrite. An axis
+    counts as named in any of its spellings, so ``{domain_key}`` satisfies the
+    domain axis as much as ``{domain}`` does.
 
     Parameters
     ----------
@@ -76,7 +127,8 @@ def compose_filename(
     if Path(stem).suffix.lower() == f".{suffix}".lower():
         stem = stem[: -(len(suffix) + 1)]
 
-    unnamed = [str(tokens[axis]) for axis in active if axis not in referenced]
+    named = referenced | {TOKEN_AXIS[r] for r in referenced if r in TOKEN_AXIS}
+    unnamed = [str(tokens[axis]) for axis in active if axis not in named]
     return "-".join([stem, *unnamed]) + f".{suffix}"
 
 
