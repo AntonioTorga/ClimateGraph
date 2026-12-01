@@ -224,6 +224,17 @@ class SourceConfig(BaseModel):
 
         return form_kind(Reader.lookup(self.reader).topology)
 
+    def native_unit(self, var: str) -> str | None:
+        """The unit a variable is declared in here; None when undeclared."""
+        if not isinstance(self.vars, dict) or var not in self.vars:
+            return None
+        return parse_var(self.vars[var]).unit
+
+    @property
+    def has_periods(self) -> bool:
+        """Whether each row of this source says the period it covers."""
+        return bool(self.read.get("start_col") and self.read.get("end_col"))
+
     def var_names(self) -> set[str] | None:
         """Canonical names this source declares; None when it keeps every variable."""
         if self.points is not None:

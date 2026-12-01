@@ -100,7 +100,64 @@ su `id`, con su código como coordenada, y marcada con su red.
 
 ---
 
-## 4. Seleccionar: `where` y `when`
+## 4. Variables: el catálogo
+
+Una variable tiene dos unidades, y la config las escribe en dos lugares
+distintos:
+
+- **La unidad nativa** es la de cada fuente, y va en la fuente:
+  `Temperatura: T2 [K]` en WRF, `Temperatura: temperatura [degC]` en DMC. Dice
+  en qué viene el dato, y queda guardada en la variable al leerla (atributo
+  `units`).
+- **La unidad de despliegue** es una sola, y va en el catálogo:
+
+```yaml
+variables:
+  Temperatura: degC
+  Precip: {unit: mm, aggregate: sum}
+  Presion:                       # vacío: se queda en su unidad nativa
+```
+
+`Temperatura` es el **nombre canónico**: el mismo en todas las fuentes, aunque
+cada archivo la llame distinto (`T2`, `temperatura`). Así WRF y DMC pueden
+compararse por nombre.
+
+El catálogo (`data/variables.py`, clase `Catalog`) se usa en cuatro lugares:
+
+1. **Qué se puede dibujar.** Una variable que un gráfico pide tiene que estar en
+   el catálogo; si no, la config no valida. Atrapa los typos, y separa las
+   variables de interés de las auxiliares: `U10` y `V10` se leen para componer
+   `VelViento`, pero no están en el catálogo y no se dibujan.
+2. **Qué dibuja un gráfico sin `vars`.** Las variables del catálogo que declaran
+   todas las fuentes que compara.
+3. **A qué unidad se convierte.** `to_unit` convierte de la unidad nativa
+   guardada a la del catálogo, con pint. Si se pide una unidad pero la nativa no
+   se declaró, avisa y deja el dato como está. Un gráfico puede pedir otra unidad
+   para sí mismo: `vars: {Temperatura: K}`.
+4. **Cómo se agrega en el tiempo.** `aggregate` (`mean`, `sum`, `min`, `max`)
+   dice cómo se junta la variable al pasar de horas a meses, y cómo se juntan las
+   estaciones sobre el periodo de una fila (sección 8). Es una propiedad de la
+   variable: la lluvia se suma en cualquier gráfico, sin repetirlo en cada uno.
+
+**Cuándo se convierte: antes de comparar.** Hoy v1 convierte justo antes de
+dibujar. En v2 la conversión pasa antes de que dos fuentes se crucen, porque
+comparar (restar, enmascarar, parear) exige que estén en la misma unidad: WRF
+en kelvin contra DMC en grados daría un sesgo de 273. `Comparison` lleva cada
+fuente a la unidad del catálogo antes de muestrear. Si el catálogo no da unidad
+y las fuentes comparadas declaran unidades nativas distintas, la config no
+valida y pide declarar una en `variables:`.
+
+Convertir antes de agregar es seguro para lo que se promedia: el promedio de
+temperaturas en grados es el promedio en kelvin menos 273,15. No lo sería sumar
+temperaturas, pero ninguna variable que se sume tiene un cero desplazado (mm,
+kg, conteos).
+
+*Hoy: existe. El catálogo, la validación y `to_unit` desde las etapas 2 y 3;
+la conversión antes de comparar, en `Comparison` (Etapa 4).*
+
+---
+
+## 5. Seleccionar: `where` y `when`
 
 Seleccionar es quedarse con menos, sin cambiar la forma ni el soporte. `where`
 nombra lugares: estaciones por código o nombre, estaciones por un atributo de
@@ -111,12 +168,14 @@ intersectan. `when` nombra periodos, en el formato de siempre o en ISO.
 Un `where` sobre estaciones actúa sobre las estaciones del gráfico. Si el
 gráfico tiene dos redes, filtra cada una con su propia planilla.
 
-*Hoy: el esquema lo valida y `check` cuenta las estaciones; el operador
-`select` llega en la Etapa 4, en `selection/`.*
+*Hoy: existe (Etapa 4): `selection/Selection` aplica una entrada de `where`
+y `ops.select` el periodo y el lugar. La huella de `clip_to` sigue el borde de
+la grilla celda a celda: una estación dentro de su caja lat/lon pero fuera de
+la grilla queda fuera (un test lo afirma).*
 
 ---
 
-## 5. Comparar: `compare`, `match` y el soporte
+## 6. Comparar: `compare`, `match` y el soporte
 
 `compare: [DMC, WRF]` dice qué fuentes van juntas en un gráfico. Para
 compararlas hay que ponerlas sobre un mismo soporte: los mismos lugares y las
@@ -138,11 +197,12 @@ Hoy esto está escondido en el dominio (`resample_to`). En v2 la comparación es
 una pieza aparte, `Comparison` en `ops/compare.py`, que elige el soporte y arma
 los operadores.
 
-*Hoy: el esquema lo valida; `Comparison` llega en la Etapa 4.*
+*Hoy: existe (Etapa 4), en `ops/compare.py`. Con dos redes, una estación que
+las dos llaman igual pasa a `Pudahuel (SINCA)` y `Pudahuel (DMC)`.*
 
 ---
 
-## 6. `sample_at` paso a paso: el modelo en una estación móvil
+## 7. `sample_at` paso a paso: el modelo en una estación móvil
 
 El ejemplo de `pruebas/v2/5-obs/` usa una estación móvil sintética: 40
 mediciones de PM2.5 cada 3 minutos, de 08:00 a 09:57, cruzando la grilla en
@@ -177,17 +237,18 @@ El mismo nombre cubre los otros cruces, con implementaciones distintas:
 - **Modelo en estaciones fijas** (lo que hoy hace `resample_to`): el mismo
   kd-tree, sin el paso de la hora, porque la estación ya tiene eje de tiempo.
 - **Estaciones en las filas de un `Obs`**: se juntan las estaciones cercanas a
-  cada fila. La sección 7 explica cómo.
+  cada fila. La sección 8 explica cómo.
 - **TROPOMI** (trabajo del alumno en práctica): los píxeles son las filas. Antes
   de comparar va el operador `column`, que integra el modelo en la vertical con
   el averaging kernel del producto.
 
-*Hoy: el ejemplo lo hace con un adelanto escrito en el script; `sample_at`
-llega en la Etapa 4, y este mismo montaje será su test.*
+*Hoy: existe (Etapa 4), en `ops/sample.py`; el ejemplo de `5-obs` lo usa, y
+`tests/test_ops/test_sample.py` repite el mismo montaje como test. Una fila
+justo a mitad de camino entre dos horas toma la anterior.*
 
 ---
 
-## 7. Representatividad: qué periodo cubre cada valor
+## 8. Representatividad: qué periodo cubre cada valor
 
 Para juntar estaciones en las filas de un `Obs` hay que separar el espacio del
 tiempo, y la respuesta cambia según la variable.
@@ -213,16 +274,25 @@ Para distinguir los dos casos, cada valor tiene que poder decir qué periodo
 cubre. CF lo resuelve con `time_bnds` (los límites de cada valor) y
 `cell_methods` (cómo se obtuvo: `time: sum`, `time: mean`).
 
-**Lo que hará la Etapa 4:**
+**Lo que hace la Etapa 4:**
 
 1. Un `Obs` puede llevar el periodo de cada fila (`time_bnds`), de forma
-   opcional. El reader móvil lo toma de dos columnas `inicio`/`fin` si existen.
+   opcional. El reader móvil lo toma de `read: {start_col, end_col}`, y pone
+   `time` en el centro del periodo.
 2. Con periodo, `sample_at` agrega las estaciones sobre exactamente ese periodo,
    con el `aggregate` de la variable.
 3. Sin periodo, promedia dentro de ±Δt.
 4. Una variable con `aggregate: sum` sobre filas sin periodo es un error al
    validar, que explica que el acumulado necesita el periodo de cada fila. Mejor
    que falle a que entregue un número que parece válido.
+
+**Una convención fijada, a revisar.** Para juntar una estación sobre el
+periodo de una fila hay que saber qué intervalo cubre cada valor de la
+estación. Se tomó que un valor cubre el intervalo que *empieza* en su hora: el
+dato de las 13:00 es de 13:00 a 14:00, y una fila de 12:00 a 15:00 junta los de
+12, 13 y 14. Es la pregunta abierta de la propuesta ("SINCA: ¿el dato de las
+13:00 promedia de 12 a 13 o de 13 a 14?"). Si resulta al revés para alguna red,
+hará falta declararlo por fuente.
 
 Lo mismo vale al agregar en el tiempo (`aggregate_time`, el `timestep` de un
 gráfico). La lluvia mensual es la suma de las horas, y se guarda también cuántas
@@ -232,15 +302,48 @@ promedio mensual cuando hay huecos; con `sum` y `count` se calcula bien.
 
 ---
 
-## 8. Dónde vive cada cosa en el código
+## 9. Los operadores, uno por uno
+
+Todos van de forma a forma (`ops/`) y se anotan en la historia del dato.
+
+- **`select(form, when, where)`**: menos periodos o lugares, mismo soporte.
+- **`sample_at(fuente, soporte)`**: los valores de la fuente en los lugares (y
+  horas) del soporte. Grilla en estaciones, grilla en filas, estaciones en filas
+  (sección 8), y estaciones en estaciones por distancia (para `onto`). Al revés
+  no: lo esparcido nunca se muestrea en lo denso.
+- **`regrid(fuente, sobre)`**: una grilla en las celdas de otra. De fina a
+  gruesa promedia las celdas finas que caen en cada gruesa; de gruesa a fina
+  toma la más cercana.
+- **`bin_rows(filas, grilla, freq)`**: filas en celdas, por intervalo de
+  tiempo, con cuántas filas hay detrás de cada valor.
+- **`mask_like(a, b)`**: el co-muestreo. Deja en NaN cada valor de `a` donde
+  `b` no tiene dato; con pasos de tiempo distintos (modelo horario, estaciones
+  cada 15 minutos) cuenta como cubierta una hora con un dato cercano.
+- **`aggregate_time(form, timestep)`**: a intervalos más largos, con el método
+  de cada variable, guardando el conteo (`{var}_count`) y el método
+  (`cell_methods`). Las filas no se agregan sin antes pasarlas a una grilla:
+  no tienen un lugar fijo.
+- **`reduce(form, spec)`**: colapsa dimensiones con el vocabulario de `reduce`.
+  Si colapsa los lugares (por ejemplo el promedio de todas las estaciones), lo
+  que queda es una serie sin geometría: la forma `Reduced`.
+- **`Comparison`**: junta todo lo anterior para un gráfico. Convierte unidades,
+  elige el soporte, lleva cada fuente a él y co-muestrea.
+
+El kd-tree de cada búsqueda de vecinos se guarda por par de geometrías: diez
+gráficos de la misma red contra la misma grilla lo construyen una vez (un test
+cuenta las llamadas).
+
+---
+
+## 10. Dónde vive cada cosa en el código
 
 | idea | código | estado |
 |---|---|---|
 | la config v2 | `config/` | Etapa 2, existe |
-| fuentes, formas, estaciones, variables | `data/source.py`, `forms.py`, `stations.py`, `variables.py` | Etapa 3, existe |
+| fuentes, formas, estaciones, catálogo | `data/source.py`, `forms.py`, `stations.py`, `variables.py` | Etapa 3, existe |
 | leer cada formato | `reader/` (los de siempre, más `mobile-csv`) | existe |
-| `where` | `selection/` (reemplaza a `domain/`) | Etapa 4 |
-| `compare` + `match`, operadores | `ops/` (`Comparison`, `sample_at`, `aggregate_time`, …) | Etapa 4 |
+| `where` | `selection/` (reemplaza a `domain/`) | Etapa 4, existe |
+| `compare` + `match`, operadores | `ops/` (`Comparison`, `sample_at`, `aggregate_time`, …) | Etapa 4, existe |
 | `per`, planner, caché | `products/` | Etapas 5 y 7 |
 | dibujar | `plot/`, sin procesamiento | Etapa 6 |
 

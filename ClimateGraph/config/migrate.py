@@ -615,7 +615,8 @@ class _Run:
         if kind == "custom":
             out["compare"] = list(sources)
         compare = out["compare"]
-        match: dict = {"radius": radius}
+        # v1 never co-sampled; v2 does by default.
+        match: dict = {"radius": radius, "cosample": False}
         if method:
             match["method"] = method
         if points_source is not None:

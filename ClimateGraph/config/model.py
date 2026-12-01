@@ -9,7 +9,7 @@ from .environment import EnvironmentConfig
 from .plots import Comparing, CustomPlot, PlotModel, SpatialOverlayPlot
 from .selection import WhereConfig
 from .sources import SourceConfig
-from .variables import VariableEntry
+from .variables import VariableEntry, variable_aggregate, variable_unit
 
 
 class ConfigFile(BaseModel):
@@ -106,6 +106,43 @@ class ConfigFile(BaseModel):
                     f"plots.{name}: no variable of variables: is declared by every "
                     "source it compares; list vars explicitly."
                 )
+        return self
+
+    @model_validator(mode="after")
+    def _check_comparisons(self) -> "ConfigFile":
+        """Compared sources meet in one unit, and accumulations meet over periods."""
+        for name, plot in self.plots.items():
+            compared = getattr(plot, "compare", None)
+            if not compared:
+                continue
+            plot_units = plot.vars if isinstance(plot.vars, dict) else {}
+            for var in self.plot_vars(plot):
+                unit = plot_units.get(var) or variable_unit(self.variables.get(var))
+                if unit is None:
+                    native = {
+                        s: self.sources[s].native_unit(var)
+                        for s in compared
+                        if self.sources[s].points is None
+                    }
+                    if len({u for u in native.values() if u}) > 1:
+                        raise ValueError(
+                            f"plots.{name}: {var!r} comes in {native}; give it a unit in "
+                            "variables: so the sources meet in one."
+                        )
+                if variable_aggregate(self.variables.get(var)) != "sum":
+                    continue
+                forms = {s: self.sources[s].form for s in compared}
+                instants = [
+                    s
+                    for s in compared
+                    if forms[s] == "obs" and not self.sources[s].has_periods
+                ]
+                if instants and "points" in forms.values():
+                    raise ValueError(
+                        f"plots.{name}: {var!r} accumulates, but the rows of {instants} are "
+                        "instants; give their period (read: start_col/end_col), or the total "
+                        "over a ±dt window would depend on dt."
+                    )
         return self
 
     def default_vars(self, plot) -> list[str]:

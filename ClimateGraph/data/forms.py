@@ -16,6 +16,8 @@ import xarray as xr
 from pyresample.geometry import SwathDefinition
 
 UNITS = "units"
+# The period each row of an Obs stands for, as CF writes it: (obs, 2).
+BOUNDS = "time_bnds"
 
 
 class Form:
@@ -155,8 +157,38 @@ class Obs(Form):
     def to_obs(self) -> Obs:
         return self
 
+    @property
+    def periods(self) -> tuple[np.ndarray, np.ndarray] | None:
+        """Start and end of the period each row stands for; None when rows are instants."""
+        if BOUNDS not in self.ds.variables:
+            return None
+        bounds = self.ds[BOUNDS].values
+        return bounds[:, 0], bounds[:, 1]
 
-FORMS: dict[str, type[Form]] = {"grid": Grid, "points": Points, "obs": Obs}
+
+class Reduced(Form):
+    """Data whose places were collapsed: a series, or one value per time."""
+
+    kind = "reduced"
+    geom_dims = ()
+
+    def _check(self) -> None:
+        return None
+
+    @property
+    def geometry(self):
+        raise ValueError(f"{self.name}: reduced data has no places left.")
+
+    def to_obs(self) -> Obs:
+        raise ValueError(f"{self.name}: reduced data has no places to be rows of.")
+
+
+FORMS: dict[str, type[Form]] = {
+    "grid": Grid,
+    "points": Points,
+    "obs": Obs,
+    "reduced": Reduced,
+}
 
 
 def form_kind(topology: str) -> str:

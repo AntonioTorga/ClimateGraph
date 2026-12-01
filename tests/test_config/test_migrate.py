@@ -118,11 +118,12 @@ class TestTranslation:
         ts = plot_of(result, "ts")
         assert ts["compare"] == ["DMC", "WRF"]
         # v1 resampled with its 50 km default; v2 would derive another radius.
-        assert ts["match"] == {"radius": V1_RADIUS}
+        assert ts["match"] == {"radius": V1_RADIUS, "cosample": False}
         assert ts["where"] == "RM"
         per_station = plot_of(result, "por_estacion")
         assert per_station["per"] == ["site"]
-        assert per_station["match"] == {"radius": 10000}
+        # v1 never co-sampled, so the translation says so.
+        assert per_station["match"] == {"radius": 10000, "cosample": False}
 
     def test_plot_fields(self):
         ts = plot_of(run(), "ts")

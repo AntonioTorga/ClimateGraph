@@ -367,3 +367,49 @@ class TestCustom:
         plot["match"] = {"radius": 1000}
         base["plots"]["c"] = plot
         assert "match says how compared sources meet" in errors_of(base)
+
+
+class TestComparisons:
+    def test_sources_in_different_units_need_one_in_the_catalog(self, base):
+        base["variables"]["Temperatura"] = None
+        message = errors_of(base)
+        assert (
+            "'Temperatura' comes in" in message
+            and "give it a unit in variables:" in message
+        )
+
+    def test_a_unit_per_plot_also_settles_it(self, base):
+        base["variables"]["Temperatura"] = None
+        base["plots"]["serie"]["vars"] = {"Temperatura": "K"}
+        validate(base)
+
+    def mobile(self, base, **read):
+        base["variables"]["Precip"] = {"unit": "mm", "aggregate": "sum"}
+        base["sources"]["DMC"]["vars"]["Precip"] = "pp [mm]"
+        base["sources"]["MOVIL"] = {
+            "reader": "mobile-csv",
+            "path": "/m.csv",
+            "vars": {"Precip": "pp [mm]"},
+            "read": read,
+        }
+        base["plots"]["lluvia"] = {
+            "type": "timeseries",
+            "compare": ["MOVIL", "DMC"],
+            "vars": ["Precip"],
+            "match": {"radius": "20 km"},
+        }
+        return base
+
+    def test_an_accumulation_against_instants(self, base):
+        assert "accumulates, but the rows of ['MOVIL'] are instants" in errors_of(
+            self.mobile(base)
+        )
+
+    def test_an_accumulation_against_periods(self, base):
+        validate(self.mobile(base, start_col="inicio", end_col="fin"))
+        assert (
+            validate(self.mobile(base, start_col="inicio", end_col="fin"))
+            .sources["MOVIL"]
+            .form
+            == "obs"
+        )
