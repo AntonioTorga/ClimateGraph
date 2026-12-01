@@ -8,7 +8,12 @@ import regionmask
 import shapely.geometry as gm
 from pydantic import BaseModel, model_validator
 
-from ClimateGraph.utils.table_utils import norm_key, read_table, resolve_column
+from ClimateGraph.utils.table_utils import (
+    POINT_COLUMN_ALIASES,
+    norm_key,
+    read_table,
+    resolve_column,
+)
 
 from .domain import Domain
 
@@ -167,14 +172,6 @@ class PointItem(BaseModel):
     lon: float
 
 
-# Tolerated CSV header spellings for each logical column.
-_POINT_COL_ALIASES = {
-    "name": ("name", "site", "station", "id"),
-    "lat": ("latitude", "lat", "latitud"),
-    "lon": ("longitude", "lon", "longitud"),
-}
-
-
 class PointsConfig(BaseDomainConfig):
     """PointsConfig Resample onto a set of named points given inline or via CSV.
 
@@ -207,7 +204,9 @@ class PointsConfig(BaseDomainConfig):
 
     def _resolve_col(self, columns, logical: str, configured: str) -> str:
         """Find the CSV column for a logical field (configured name, else an alias)."""
-        return resolve_column(columns, logical, configured, _POINT_COL_ALIASES[logical])
+        return resolve_column(
+            columns, logical, configured, POINT_COLUMN_ALIASES[logical]
+        )
 
     def resolve_points(self) -> list[tuple[str, float, float]]:
         """Return the points as ``[(name, lat, lon), ...]`` from inline or CSV."""

@@ -10,6 +10,9 @@ from typing import Annotated
 import typer
 
 from ClimateGraph.appkernel import AppKernel
+from ClimateGraph.config import ConfigError, is_v2, load_config, load_raw
+from ClimateGraph.config.check import check_files, figure_count
+from ClimateGraph.config.migrate import MigrationError, migrate_file
 
 app = typer.Typer(
     name="ClimateGraph",
@@ -62,8 +65,92 @@ def run(
         Per-stage detail on stdout, keeping warnings and errors on stderr.
         ORed with the control file the same way. Implied by ``--debug``.
     """
+    if is_v2(load_raw(control_file)):
+        typer.echo(
+            f"{control_file}: v2 control files do not run yet. "
+            "`climategraph check` validates one.",
+            err=True,
+        )
+        raise typer.Exit(1)
     appK = AppKernel()
     appK.run(control_file, debug_override=debug, verbose_override=verbose)
+
+
+@app.command()
+def check(
+    control_file: Annotated[
+        Path,
+        typer.Argument(
+            exists=True, dir_okay=False, resolve_path=True, help="A v2 control file."
+        ),
+    ],
+):
+    """Validate a v2 control file and the files it names, and count its figures. Reads no data."""
+    try:
+        cfg = load_config(control_file)
+    except ConfigError as err:
+        typer.echo(f"{control_file}:\n{err}", err=True)
+        raise typer.Exit(1) from None
+    issues = check_files(cfg)
+    typer.echo(f"{control_file}: valid v2 control file.")
+    typer.echo("Sources:")
+    for name, source in cfg.sources.items():
+        typer.echo(f"  {name:<20} {source.reader or 'points':<20} {source.form}")
+    total, unknown = 0, False
+    typer.echo("Plots:")
+    for name, plot in cfg.plots.items():
+        count = figure_count(cfg, plot)
+        unknown |= count is None
+        total += count or 0
+        shown = "?" if count is None else str(count)
+        typer.echo(f"  {name:<20} {plot.type:<20} {shown} figure(s)")
+    prefix = "at least " if unknown else ""
+    typer.echo(f"Total: {prefix}{total} figure(s) -> {cfg.environment.output}")
+    for issue in issues:
+        typer.echo(str(issue), err=True)
+    if any(issue.level == "error" for issue in issues):
+        raise typer.Exit(1)
+
+
+@app.command()
+def migrate(
+    control_file: Annotated[
+        Path,
+        typer.Argument(
+            exists=True, dir_okay=False, resolve_path=True, help="A v1 control file."
+        ),
+    ],
+    output: Annotated[
+        Path | None,
+        typer.Option(
+            "--output", "-o", help="Write the v2 file here instead of to stdout."
+        ),
+    ] = None,
+    cwd: Annotated[
+        Path | None,
+        typer.Option(
+            help="Folder the v1 file runs from; its relative paths are relative to it. Defaults to the current folder."
+        ),
+    ] = None,
+):
+    """Translate a v1 control file into v2."""
+    if output is not None and output.exists():
+        typer.echo(f"{output} exists; not overwriting it.", err=True)
+        raise typer.Exit(1)
+    dest = output.resolve().parent if output is not None else control_file.parent
+    try:
+        result = migrate_file(control_file, cwd=cwd, dest=dest)
+    except (MigrationError, ConfigError) as err:
+        typer.echo(f"{control_file} cannot be translated:\n{err}", err=True)
+        raise typer.Exit(1) from None
+    for warning in result.warnings:
+        typer.echo(f"WARNING {warning}", err=True)
+    text = result.dump()
+    if output is None:
+        typer.echo(text, nl=False)
+    else:
+        output.write_text(text)
+        typer.echo(f"wrote {output}", err=True)
 
 
 @app.command()

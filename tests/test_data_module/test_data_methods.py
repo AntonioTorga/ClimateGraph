@@ -28,12 +28,17 @@ class TestGetVar:
             regular_grid_data.get_var("NotAVar")
 
     def test_reduction_with_keep_dims(self, regular_grid_data):
-        xa = regular_grid_data.get_var(
-            "Temperatura",
-            reduction_func="mean",
-            keep_dims=["time"],
-        )
+        xa = regular_grid_data.get_var("Temperatura", keep_dims=["time"])
         assert set(xa.dims) == {"time"}
+
+    def test_the_method_comes_from_the_dim_reduce_rest_entry(self, regular_grid_data):
+        """One vocabulary: the leftover reduction is a `dim_reduce` entry."""
+        biggest = regular_grid_data.get_var(
+            "Temperatura", keep_dims=["time"], dim_reduce={"*": "max"}
+        )
+        average = regular_grid_data.get_var("Temperatura", keep_dims=["time"])
+        assert set(biggest.dims) == {"time"}
+        assert (biggest >= average).all()
 
 
 class TestGetCoordinates:

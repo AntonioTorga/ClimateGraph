@@ -77,9 +77,10 @@ Reader keyword arguments
 and forwarded to the reader. That is how reader-specific options reach their
 reader without ``Data`` or ``DataModel`` growing a parameter for each one.
 
-``parse_control`` adds the declared lifecycle fields into the same bundle —
-``load_mode``, ``cache_dir`` (defaulting to ``output_path/.cache``) and
-``save_to`` — so the reader receives one complete set of keyword arguments.
+``parse_control`` adds the declared fields into the same bundle —
+``load_mode`` and ``save_to``, plus the station sidecar settings
+(``metadata``, ``station_key``, ``station_name``) when a block sets them — so
+the reader receives one complete set of keyword arguments.
 
 Domain expansion
 ----------------

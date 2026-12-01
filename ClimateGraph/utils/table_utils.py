@@ -15,6 +15,13 @@ import pandas as pd
 
 EXCEL_SUFFIXES = (".xlsx", ".xls")
 
+# Tolerated header spellings for each column of a table of named points.
+POINT_COLUMN_ALIASES = {
+    "name": ("name", "site", "station", "id"),
+    "lat": ("latitude", "lat", "latitud"),
+    "lon": ("longitude", "lon", "longitud"),
+}
+
 
 def read_table(path: Path) -> pd.DataFrame:
     """Read a sidecar table — Excel by suffix, else CSV.

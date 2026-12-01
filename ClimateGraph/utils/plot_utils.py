@@ -66,7 +66,7 @@ def slugify(text) -> str:
     return _UNSAFE.sub("-", folded).strip("-")
 
 
-def unknown_tokens(template: str) -> list[str]:
+def unknown_tokens(template: str, vocabulary: list[str] | None = None) -> list[str]:
     """Token names a template references that no figure can supply.
 
     Checked at config time, so a typo is an error naming the vocabulary
@@ -76,6 +76,9 @@ def unknown_tokens(template: str) -> list[str]:
     ----------
     template : str
         A ``filename:`` or ``title:`` value.
+    vocabulary : list[str] | None
+        The names a figure supplies. None is the v1 vocabulary,
+        ``template_vocabulary()``.
 
     Returns
     -------
@@ -88,7 +91,8 @@ def unknown_tokens(template: str) -> list[str]:
         If the template's braces are malformed.
     """
     referenced = {name for _, name, _, _ in Formatter().parse(template) if name}
-    return sorted(referenced - set(template_vocabulary()))
+    known = template_vocabulary() if vocabulary is None else vocabulary
+    return sorted(referenced - set(known))
 
 
 def compose_filename(

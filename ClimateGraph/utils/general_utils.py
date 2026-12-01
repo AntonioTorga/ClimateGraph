@@ -24,6 +24,9 @@ log = logging.getLogger(__name__)
 
 CRS_TYPES = {"platecarree": ccrs.PlateCarree}
 TIME_INTERVAL_FORMAT = r"^(.+?)\s*(?:-|to)\s*(.+)$"  # Accepts "date - date" or "date to date" and a date should be in dayfirst format.
+# ISO ranges use ".." so the hyphens inside each date are not taken as the separator.
+ISO_INTERVAL_SEPARATOR = ".."
+ISO_DATE_FORMAT = r"^\d{4}-\d{1,2}(-\d{1,2})?([ T].*)?$"
 
 
 class TimeUnitEnum(str, Enum):
@@ -255,13 +258,16 @@ COARSE_OFFSETS = {
 }
 
 
-def _parse_with_resolution(token: str) -> tuple[pd.Timestamp, str]:
+def _parse_with_resolution(token: str, iso: bool = False) -> tuple[pd.Timestamp, str]:
     """Parse a date token and detect its resolution.
 
     Parameters
     ----------
     token : str
         A single date/datetime in dayfirst format. With hours or without
+    iso : bool
+        Read the token year first (``2015-01-12`` is 12 January), which
+        ``dayfirst`` would read as 1 December.
 
     Returns
     -------
@@ -273,9 +279,10 @@ def _parse_with_resolution(token: str) -> tuple[pd.Timestamp, str]:
     ValueError
         If the token isn't a parseable date.
     """
-    floored = parser.parse(token, dayfirst=True, default=datetime.datetime(1999, 1, 1))
+    order = {"yearfirst": True, "dayfirst": False} if iso else {"dayfirst": True}
+    floored = parser.parse(token, default=datetime.datetime(1999, 1, 1), **order)
     probe = parser.parse(
-        token, dayfirst=True, default=datetime.datetime(2002, 7, 8, 9, 10, 11)
+        token, default=datetime.datetime(2002, 7, 8, 9, 10, 11), **order
     )
 
     resolution = "year"
@@ -305,9 +312,10 @@ def _resolve_interval(
 ) -> tuple[pd.Timestamp | None, pd.Timestamp | None, str | None]:
     """Turn a time-interval string into (start, end, resolution).
 
-    Accepts either a single date or a "start - (or to) end" range. Each endpoint is treated
-    as an *interval covering its own resolution* when that resolution is coarser
-    than hourly
+    Accepts either a single date or a "start - (or to) end" range in dayfirst
+    format, or ISO dates (``2015-01-12``, ``2015-01 .. 2015-06``) read year
+    first. Each endpoint is treated as an *interval covering its own
+    resolution* when that resolution is coarser than hourly
 
     If the two endpoints have different resolutions, a warning is logged and each
     is expanded on its own bucket (best-effort).
@@ -315,7 +323,8 @@ def _resolve_interval(
     Parameters
     ----------
     time_interval : str
-        A single date or a ``"start [-|to] end"`` range in dayfirst format.
+        A single date or a ``"start [-|to] end"`` range in dayfirst format, or
+        an ISO date or ``"start .. end"`` ISO range.
 
     Returns
     -------
@@ -336,13 +345,22 @@ def _resolve_interval(
 
     # A separator splits a range; otherwise the whole string is a single date
     # that spans its own bucket (start_str == end_str).
-    if (match := re.match(TIME_INTERVAL_FORMAT, time_interval)) is not None:
+    iso = False
+    if ISO_INTERVAL_SEPARATOR in time_interval:
+        start_str, end_str = (
+            part.strip() for part in time_interval.split(ISO_INTERVAL_SEPARATOR, 1)
+        )
+        iso = True
+    elif re.match(ISO_DATE_FORMAT, time_interval):
+        start_str = end_str = time_interval
+        iso = True
+    elif (match := re.match(TIME_INTERVAL_FORMAT, time_interval)) is not None:
         start_str, end_str = match.group(1), match.group(2)
     else:
         start_str = end_str = time_interval
 
-    start_val, start_res = _parse_with_resolution(start_str)
-    end_val, end_res = _parse_with_resolution(end_str)
+    start_val, start_res = _parse_with_resolution(start_str, iso=iso)
+    end_val, end_res = _parse_with_resolution(end_str, iso=iso)
 
     if start_res != end_res:
         log.warning(

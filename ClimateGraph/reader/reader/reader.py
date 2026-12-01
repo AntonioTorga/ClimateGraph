@@ -14,6 +14,7 @@ from typing import Any, Literal
 
 import pandas as pd
 import xarray as xr
+from pydantic import BaseModel, ConfigDict, Field
 
 from ClimateGraph.utils.dataset_utils import _record, apply_operation, dim_reduction
 from ClimateGraph.utils.general_utils import manage_path
@@ -34,7 +35,6 @@ class ReadSpec:
     paths: list[Path]
     vars: dict[str, dict[str, str]] | None = None
     load_mode: LoadMode = "safe"
-    cache_dir: Path | None = None
     engine: str | None = None
     extras: dict[str, Any] = field(default_factory=dict)
 
@@ -72,6 +72,20 @@ class Reader(ABC):
     registry: dict[str, dict[str, type[Reader]]] = {}
     type_aliases: list[str] = []
     topology: str
+    # Whether the reader takes a station table (`sites:` in a v2 config).
+    sites_table: bool = False
+
+    class Options(BaseModel):
+        """What a v2 ``read:`` block may set for this reader."""
+
+        model_config = ConfigDict(extra="forbid")
+
+        time_offset: float | None = None
+        chunks: dict[str, int] | int | str | None = None
+        open_engine: str | None = None
+        rename: dict[str, str] = Field(default_factory=dict)
+        load_mode: LoadMode = "safe"
+        save_to: Path | None = None
 
     def __init_subclass__(cls, **kwargs):
         super().__init_subclass__(**kwargs)
@@ -102,6 +116,21 @@ class Reader(ABC):
             raise ValueError(f"No reader {reader} for topology {topology}") from err
 
     @classmethod
+    def lookup(cls, reader: str) -> type[Reader]:
+        """Find a reader by name across every topology (case-insensitive).
+
+        Raises
+        ------
+        ValueError
+            If no topology registers that name.
+        """
+        for readers in cls.registry.values():
+            if reader.lower() in readers:
+                return readers[reader.lower()]
+        known = sorted({name for readers in cls.registry.values() for name in readers})
+        raise ValueError(f"No reader named {reader!r}. Known readers: {known}.")
+
+    @classmethod
     def check_reader_type(cls, topology: str, reader: str) -> bool:
         return (topology.lower() in cls.registry) and (
             reader.lower() in cls.registry[topology.lower()]
@@ -120,7 +149,6 @@ class Reader(ABC):
             paths=local_paths,
             vars=spec.vars,
             load_mode=spec.load_mode,
-            cache_dir=spec.cache_dir,
             engine=spec.engine,
             extras=spec.extras,
         )
@@ -238,7 +266,9 @@ class Reader(ABC):
             operation = var_spec.get("operation")
             if not operation:
                 continue
-            namespace = base
+            # A copy: binding `x` into `base` would leak this variable's
+            # array into the next operation's namespace.
+            namespace = dict(base)
             self_key = _key(var_name, var_spec)
             if self_key is not None:
                 namespace["x"] = ds[self_key]

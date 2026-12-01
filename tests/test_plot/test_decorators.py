@@ -316,3 +316,11 @@ class TestDecorationRuns:
         cfg = self._config([{"type": "hline", "at": 50, "label": "Norma diaria"}])
         self._make(cfg, {"pts": point_surface_data}, tmp_output_dir).plot()
         assert labels == ["Norma diaria"]
+
+
+class TestDecorationReductionKnob:
+    """`dim_reduce` is how a decoration says what to collapse and how."""
+
+    def test_the_replacement_is_accepted(self):
+        cfg = HLineConfig(type="hline", at="mean", dataset="D", dim_reduce={"*": "max"})
+        assert cfg.dim_reduce == {"*": "max"}

@@ -7,7 +7,6 @@ class TestRegistry:
     def test_canonical_names_registered(self):
         assert Data.check_topology_type("RegularGrid")
         assert Data.check_topology_type("PointSurface")
-        assert Data.check_topology_type("SatelliteSwath")
 
     def test_case_insensitive(self):
         assert Data.check_topology_type("regulargrid")

@@ -692,3 +692,48 @@ class TestCustomRuns:
             cfg.subplots[0], None, "Temperatura", TIME_INTERVAL
         )
         assert dst_unit == "degC"
+
+
+class TestLeftoverReduction:
+    """The `'*'` dim_reduce entry, which replaced `reduction_method:`."""
+
+    @staticmethod
+    def _plot(plot_dim_reduce):
+        config = CustomPlotConfig(
+            type="custom",
+            vars=["Temperatura"],
+            dim_reduce=plot_dim_reduce,
+            subplots=[
+                {"type": "series", "dataset": "D", "var": "Temperatura", "x": "time"}
+            ],
+        )
+        return Custom(
+            "p", config, data_registry={}, domain_registry={}, output_path=Path(".")
+        )
+
+    @staticmethod
+    def _da():
+        return xr.DataArray(
+            np.arange(12.0).reshape(3, 4),
+            dims=("time", "site"),
+            coords={"time": range(3), "site": list("abcd")},
+        )
+
+    def test_the_default_is_still_mean(self):
+        plot = self._plot(None)
+        out = plot._reduce_to_axes(plot.plot_config.subplots[0], self._da(), None, None)
+        assert out.values.tolist() == [1.5, 5.5, 9.5]
+
+    def test_the_plot_level_entry_is_honoured(self):
+        plot = self._plot({"*": "max"})
+        out = plot._reduce_to_axes(plot.plot_config.subplots[0], self._da(), None, None)
+        assert out.values.tolist() == [3.0, 7.0, 11.0]
+
+    def test_a_layer_overrides_the_plot(self):
+        """Same precedence as every other dim_reduce entry."""
+        plot = self._plot({"*": "max"})
+        layer = plot.plot_config.subplots[0].model_copy(
+            update={"dim_reduce": {"*": "min"}}
+        )
+        out = plot._reduce_to_axes(layer, self._da(), None, None)
+        assert out.values.tolist() == [0.0, 4.0, 8.0]

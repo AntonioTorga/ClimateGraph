@@ -40,9 +40,6 @@ Each topology is a subclass declaring which of its dimensions are *geometry*:
    * - :class:`~ClimateGraph.data.PointSurface`
      - ``("site",)``
      - Stations, as one-dimensional site coordinates
-   * - :class:`~ClimateGraph.data.SatelliteSwath`
-     - none
-     - Not currently usable; see below
 
 ``geom_dims`` is what makes the rest general. Only those dimensions are treated
 as spatial, so anything else a dataset happens to carry — vertical levels, time,
@@ -84,8 +81,8 @@ The resample cache lives on the *source* ``other._resample_cache``, not on the t
 Known limitation
 ----------------
 
-The abstraction cannot cover satellite swath's yet. Committing to ``x``,
-``y``, ``z`` and time makes a satellite swath very hard to represent, because a
-swath's spatial coordinates *also* vary with time — the geometry moves. The
-current model assumes geometry is fixed and time is just another dimension
-alongside it.
+The abstraction cannot cover satellite swaths yet, so there is no topology for
+one. Committing to ``x``, ``y``, ``z`` and time makes a swath very hard to
+represent, because a swath's spatial coordinates *also* vary with time — the
+geometry moves. The current model assumes geometry is fixed and time is just
+another dimension alongside it.

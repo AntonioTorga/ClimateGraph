@@ -19,6 +19,7 @@ from ClimateGraph.utils.dataset_utils import (
     change_unit,
     dim_reduction,
     drop_nan_points,
+    rest_reduction,
     time_resampling,
 )
 from ClimateGraph.utils.general_utils import (
@@ -26,7 +27,6 @@ from ClimateGraph.utils.general_utils import (
     CRSEnum,
     ExpandableModel,
     ProjectionEnum,
-    ReductionMethodEnum,
     TimeBucket,
     Timestep,
     TimeUnitEnum,
@@ -162,7 +162,6 @@ class TimeSeriesConfig(BasePlotConfig):
     data: str | list[str]
     time: str | list[str] | None = Field(default=None)
     timestep: Timestep | None = Field(default=None)
-    reduction_method: ReductionMethodEnum = Field(default=ReductionMethodEnum.mean)
 
     @field_validator("data", mode="before")
     @classmethod
@@ -233,7 +232,7 @@ class Timeseries(Plot):
                     if self.plot_config.dim_reduce:
                         da = dim_reduction(da, self.plot_config.dim_reduce)
                     da = da.reduce(
-                        self.plot_config.reduction_method.func,
+                        rest_reduction(self.plot_config.dim_reduce).func,
                         list(set(da.dims) - {"time"}),
                     )
                     da = change_unit(da, d.var_unit(variable), dst_unit)
@@ -273,7 +272,6 @@ class ScatterConfig(BasePlotConfig):
     time: str | list[str] | None = Field(default=None)
     dimension: str = Field(default="time")
     timestep: Timestep | None = Field(default=None)
-    reduction_method: ReductionMethodEnum = Field(default=ReductionMethodEnum.mean)
 
     @field_validator("data")
     @classmethod
@@ -335,7 +333,7 @@ class Scatter(Plot):
                     if self.plot_config.dim_reduce:
                         da = dim_reduction(da, self.plot_config.dim_reduce)
                     da = da.reduce(
-                        self.plot_config.reduction_method.func,
+                        rest_reduction(self.plot_config.dim_reduce).func,
                         list(set(da.dims) - {dimension}),
                     )
                     da = change_unit(da, d.var_unit(variable), unit)
@@ -396,7 +394,6 @@ class SpatialOverlayConfig(BasePlotConfig):
     superposed: str
     time: str | list[str] | None = Field(default=None)
     levels: int = Field(default=10)
-    reduction_method: ReductionMethodEnum = Field(default=ReductionMethodEnum.mean)
     crs: CRSEnum | None = Field(default=None)
     coastlines: bool = Field(default=True)
     borders: bool = Field(default=True)
@@ -437,13 +434,7 @@ class SpatialOverlay(Plot):
         crs = (
             base.crs.crs if self.plot_config.crs is None else self.plot_config.crs.crs
         )  # TODO: make this simpler haha
-        domains = {
-            name: dom
-            for name, dom in self.domains.items()
-            if name in self.plot_config.domains
-        }
-        if not domains:
-            domains = {"": None}
+        domains = self.resolve_domains()
 
         for dom in domains.values():
             base_dom = dom.apply(base) if dom is not None else base
@@ -468,10 +459,11 @@ class SpatialOverlay(Plot):
 
                 base_reduction_dims = [x for x in ["time", "z"] if x in base_var.dims]
                 base_var = base_var.reduce(
-                    self.plot_config.reduction_method.func, base_reduction_dims
+                    rest_reduction(self.plot_config.dim_reduce).func,
+                    base_reduction_dims,
                 )
                 superposed_var = superposed_var.reduce(
-                    self.plot_config.reduction_method.func, "time"
+                    rest_reduction(self.plot_config.dim_reduce).func, "time"
                 )
 
                 # unit conversion
@@ -583,7 +575,6 @@ class SpatialMapConfig(BasePlotConfig):
     data: str
     time: str | list[str] | None = Field(default=None)
     levels: int = Field(default=10)
-    reduction_method: ReductionMethodEnum = Field(default=ReductionMethodEnum.mean)
     crs: CRSEnum | None = Field(default=None)
     coastlines: bool = Field(default=True)
     borders: bool = Field(default=True)
@@ -628,13 +619,7 @@ class SpatialMap(Plot):
         data: RegularGrid | PointSurface = self.data[self.plot_config.data]
         vars = self.plot_config.vars
         crs = data.crs.crs if self.plot_config.crs is None else self.plot_config.crs.crs
-        domains = {
-            name: dom
-            for name, dom in self.domains.items()
-            if name in self.plot_config.domains
-        }
-        if not domains:
-            domains = {"": None}
+        domains = self.resolve_domains()
 
         # RegularGrid renders as a filled contour, everything else as points.
         is_grid = isinstance(data, RegularGrid)
@@ -654,7 +639,7 @@ class SpatialMap(Plot):
 
                 reduction_dims = [x for x in ["time", "z"] if x in data_var.dims]
                 data_var = data_var.reduce(
-                    self.plot_config.reduction_method.func, reduction_dims
+                    rest_reduction(self.plot_config.dim_reduce).func, reduction_dims
                 )
 
                 # Unit conversion
@@ -744,7 +729,6 @@ class TimeCycleConfig(BasePlotConfig):
     time: str | list[str] | None = Field(default=None)
     timestep: Timestep | None = Field(default=None)
     time_buckets: TimeBucket = Field(default=TimeUnitEnum.day)
-    reduction_method: ReductionMethodEnum = Field(default=ReductionMethodEnum.mean)
 
     @field_validator("data", mode="before")
     @classmethod
@@ -825,7 +809,7 @@ class TimeCycle(Plot):
                     if self.plot_config.dim_reduce:
                         da = dim_reduction(da, self.plot_config.dim_reduce)
                     da = da.reduce(
-                        self.plot_config.reduction_method.func,
+                        rest_reduction(self.plot_config.dim_reduce).func,
                         list(set(da.dims) - {"time"}),
                     )
                     da = change_unit(da, d.var_unit(variable), dst_unit)
@@ -1125,12 +1109,7 @@ class Custom(Plot):
             da, timestep=self.plot_config.timestep, time_interval=effective_time
         )
 
-        # Per-dim reductions: plot-level defaults merged with per-entry overrides.
-        merged_dim_reduce = {}
-        if self.plot_config.dim_reduce:
-            merged_dim_reduce.update(self.plot_config.dim_reduce)
-        if cfg.dim_reduce:
-            merged_dim_reduce.update(cfg.dim_reduce)
+        merged_dim_reduce = self._merged_dim_reduce(cfg)
         if merged_dim_reduce:
             da = dim_reduction(da, merged_dim_reduce, name=var)
 
@@ -1148,6 +1127,23 @@ class Custom(Plot):
         cache[key] = (da, data.var_unit(var), dst_unit)
         return cache[key]
 
+    def _merged_dim_reduce(self, cfg) -> dict:
+        """Per-dim reductions: plot-level defaults under per-entry overrides.
+
+        Parameters
+        ----------
+        cfg : SubplotConfig | DecorationConfig
+            The layer or decoration whose entries win.
+
+        Returns
+        -------
+        dict
+            The effective spec, empty when neither level declares one.
+        """
+        merged = dict(self.plot_config.dim_reduce or {})
+        merged.update(cfg.dim_reduce or {})
+        return merged
+
     def _reduce_to_axes(self, subplot, da, src_unit, dst_unit):
         """Collapse everything the subplot does not plot against, then convert.
 
@@ -1157,7 +1153,8 @@ class Custom(Plot):
         keep = self._resolve_keep_dims(da, subplot.x, subplot.y)
         reduction_dims = [d for d in da.dims if d not in keep]
         if reduction_dims:
-            da = da.reduce(subplot.reduction_method.func, reduction_dims)
+            method = rest_reduction(self._merged_dim_reduce(subplot))
+            da = da.reduce(method.func, reduction_dims)
         return change_unit(da, src_unit, dst_unit)
 
     def _align_roles(self, fields, subplot):

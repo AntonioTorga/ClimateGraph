@@ -71,18 +71,15 @@ plots:
       Temperatura: kelvin
       Presion: pascal
     time: 1/1/2019-1/2/2019
-    reduction_method: mean
   map_grid:
     type: spatial-map
     data: WRF_D02
     vars:
       Temperatura: kelvin
     time: 1/1/2019-1/2/2019
-    reduction_method: mean
   map_point:
     type: spatial-map
     data: DMC
     vars:
       Temperatura: kelvin
     time: 1/1/2019-1/2/2019
-    reduction_method: mean

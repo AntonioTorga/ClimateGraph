@@ -30,11 +30,13 @@ def base_data_block(tmp_path):
 
 
 class TestAnalysisModel:
-    def test_creates_output_dir_if_missing(self, tmp_path):
+    def test_resolves_the_output_path_without_creating_it(self, tmp_path):
+        """Validating a control file says whether it is valid, and nothing
+        else; the directory appears when there is a figure to put in it."""
         target = tmp_path / "results" / "nested"
         model = AnalysisModel(output_path=str(target), debug=True)
-        assert model.output_path.exists()
         assert model.output_path == target.resolve()
+        assert not target.exists()
 
     def test_forbids_extra_keys(self, tmp_path):
         with pytest.raises(ValidationError):

@@ -73,7 +73,7 @@ station's readable name. Figures about one station are then titled and named
 after it instead of after its code — see **Naming** below. Without it nothing
 changes.
 
-```csv
+```text
 station,latitud,longitud,nombre
 330020,-33.44,-70.68,Quinta Normal
 330030,-33.38,-70.79,Pudahuel
@@ -204,7 +204,6 @@ plots:
                                    # month/quarter/year label the bucket start;
                                    # month_end(ME), quarter_end(QE), year_end(YE)
                                    # label its end.
-    reduction_method: mean         # mean | min | max
     vars: {Temperatura: degC}
 
   # diurnal/seasonal cycle; first dataset in `data` gets the ± std band
@@ -274,7 +273,7 @@ plots:
 ```
 Primitives: `series` (needs `x`), `contourf` (needs `x` and `y`; extra `levels`, `cmap`),
 `points` (needs `x` and `y`; extra `markersize`, `cmap`, `edgecolor`, `drop_nans`).
-Subplot fields: `dataset`, `var`, `x`, `y`, `time`, `dim_reduce`, `reduction_method`,
+Subplot fields: `dataset`, `var`, `x`, `y`, `time`, `dim_reduce`,
 `unit`, `label`, plus styling passthroughs (`color`, `linewidth`, …). `x`/`y` name a
 **coordinate** (may be 2-D, e.g. `longitude` over `(y, x)`); everything not on an axis is
 reduced away.
@@ -283,14 +282,19 @@ reduced away.
 
 ## Cross-cutting concepts
 
-**`dim_reduce`** — per-dimension selection/reduction, applied before the plot's blanket
-reduce. Handy for picking a vertical level or a member:
+**`dim_reduce`** — per-dimension selection and reduction. Handy for picking a vertical
+level or a member:
 ```yaml
 dim_reduce:
   z: {method: isel, value: 0}      # index-select surface level
   z: {method: sel, value: 850}     # label-select
   member: mean                     # or just a method name: mean | min | max
+  "*": max                         # how everything left over collapses
 ```
+
+The `"*"` entry is not a dimension: it names how the dims a figure neither lists here
+nor draws against are collapsed, and defaults to `mean`. On `custom`, a layer's or
+decoration's entries win over the plot's, `"*"` included.
 
 **Units & conversion** — `vars: {var: unit}` converts to that unit at plot time; a bare
 `vars: [var]` keeps file-native units. For a multi-dataset comparison, use the dict form

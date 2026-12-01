@@ -92,6 +92,8 @@ class DecorationConfig(ExpandableModel):
     var: str | None = None
     x: str | None = None
     time: str | None = None
+    # As on a layer, the '*' entry names how the leftover dims collapse —
+    # which is how an `argmax` over (time, site) gets a dim to work on.
     dim_reduce: dict[str, str | dict] | None = None
     unit: str | None = None
     label: str | None = None

@@ -246,13 +246,14 @@ a date parsed by the existing `manage_time_interval` so `at: "15/6/2021"` is
 dayfirst like every other date in a control file. `argmax`/`argmin` return the
 *coordinate* at the extreme, which is what a vline wants.
 
-### A wart worth knowing
+### A wart worth knowing — resolved
 
 A `vline` at `argmax` over a `(time, site)` dataset needs an explicit
 `dim_reduce: {site: mean}`, because the decoration gets unreduced data and
-`argmax` needs a series. That duplicates what the subplot does implicitly via
-`reduction_method`. The fix would be giving `DecorationConfig` its own optional
-`reduction_method`. Not done — your call.
+`argmax` needs a series. This used to duplicate what the subplot did implicitly
+via `reduction_method`. `reduction_method` is now the `"*"` entry of
+`dim_reduce`, so a decoration says both things in one map and the duplication
+is gone.
 
 ---
 
@@ -410,7 +411,8 @@ already a roadmap item.
 
 ## 6. Open questions you should decide
 
-1. **`DecorationConfig.reduction_method`** — fixes the `argmax` wart in §3.
+1. ~~**`DecorationConfig.reduction_method`**~~ — done, as the `dim_reduce`
+   `"*"` entry; see §3.
 2. **Along-grid vs true-north arrows** — §4; ~10 more lines if you want it.
 3. **`docs/examples/output/`** should probably be gitignored.
 4. **The example NetCDFs grew** with the wind variables. Still small, but they

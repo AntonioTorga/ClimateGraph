@@ -189,8 +189,9 @@ class Plot(RegistryMixin, ABC):
         # caller can override what the control file declared.
         self.plot_kwargs = {**(plot_config.model_extra or {}), **kwargs}
 
+        # Not created here: `savefig` makes the whole parent chain when it
+        # actually writes, so building a plot has no effect on disk.
         self.output_path = Path(output_path / name)
-        self.output_path.mkdir(parents=True, exist_ok=True)
 
         self._done = False
         # Counted here rather than inferred from `expected_figures`, which is a

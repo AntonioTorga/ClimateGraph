@@ -13,6 +13,7 @@ import numpy as np
 import pint_xarray  # noqa: F401
 import xarray as xr
 
+from . import units  # noqa: F401
 from .general_utils import ReductionMethodEnum, manage_time_interval
 
 log = logging.getLogger(__name__)
@@ -67,6 +68,47 @@ def _record(obj: xr.Dataset | xr.DataArray, entry: str) -> None:
     log.debug(log_item)
 
 
+# The `dim_reduce` key standing for "every dimension not named here and not
+# drawn against". It cannot be a real dimension name, so the two never clash.
+REST_DIM = "*"
+
+
+def rest_reduction(spec: dict[str, str | dict] | None) -> ReductionMethodEnum:
+    """How to collapse the dimensions a figure neither names nor draws.
+
+    A plot reduces whatever is left after ``dim_reduce`` and after the axes
+    are set aside, and that final reduction is one more entry of the same
+    ``dim_reduce`` vocabulary rather than a field of its own.
+
+    Parameters
+    ----------
+    spec : dict[str, str | dict] | None
+        A ``dim_reduce`` mapping, or None.
+
+    Returns
+    -------
+    ReductionMethodEnum
+        The named method, or ``mean`` when the spec says nothing.
+
+    Raises
+    ------
+    ValueError
+        If the entry names a method that does not exist, or asks to select
+        rather than reduce — ``isel`` on an unnamed dimension has no index to
+        go by.
+    """
+    entry = (spec or {}).get(REST_DIM)
+    if entry is None:
+        return ReductionMethodEnum.mean
+    method = entry if isinstance(entry, str) else entry.get("method", "mean")
+    if method in ("isel", "sel"):
+        raise ValueError(
+            f"dim_reduce {REST_DIM!r} reduces the dimensions left over, so it "
+            f"takes a reduction ('mean', 'max', ...), not {method!r}."
+        )
+    return ReductionMethodEnum(method)
+
+
 def dim_reduction(
     obj: xr.Dataset | xr.DataArray,
     spec: dict[str, str | dict],
@@ -86,6 +128,11 @@ def dim_reduction(
             {"method": "isel", "value": 0}
             {"method": "sel", "value": 5.0}
             {"method": "mean"}
+
+        The ``"*"`` key is not a dimension and is skipped here; it names the
+        reduction applied to whatever is left over, which only the plot layer
+        knows because it depends on the axes being drawn. See
+        ``rest_reduction``.
     name : str
         Identifier for history recording (e.g. dataset name or variable name).
 
@@ -95,7 +142,7 @@ def dim_reduction(
         The object with the specified dimensions reduced/selected.
     """
     for dim, dim_spec in spec.items():
-        if dim not in obj.dims:
+        if dim == REST_DIM or dim not in obj.dims:
             continue
         method = (
             dim_spec if isinstance(dim_spec, str) else dim_spec.get("method", "mean")
@@ -130,6 +177,63 @@ _ALLOWED_BINOPS = {
     ast.Mod: _op.mod,
 }
 _ALLOWED_UNARYOPS = {ast.UAdd: _op.pos, ast.USub: _op.neg}
+
+
+def operation_names(operation: str) -> set[str]:
+    """The variable names an operation references, checking its syntax.
+
+    Applies the same leading-operator shorthand and the same node rules as
+    ``apply_operation``, without evaluating anything.
+
+    Parameters
+    ----------
+    operation : str
+        Arithmetic expression, as in ``apply_operation``.
+
+    Returns
+    -------
+    set[str]
+        The names used, including ``x`` when the expression refers to the
+        variable's own data.
+
+    Raises
+    ------
+    ValueError
+        If the expression does not parse or uses anything but arithmetic on
+        names and numeric constants.
+    """
+    expr = operation.strip()
+    if expr[:1] in {"*", "/", "+", "-"}:
+        expr = "x" + expr
+    try:
+        tree = ast.parse(expr, mode="eval")
+    except SyntaxError as err:
+        raise ValueError(
+            f"Operation {operation!r} does not parse ({err.msg})."
+        ) from err
+
+    names: set[str] = set()
+
+    def _walk(node):
+        if isinstance(node, ast.Expression):
+            _walk(node.body)
+        elif isinstance(node, ast.BinOp) and type(node.op) in _ALLOWED_BINOPS:
+            _walk(node.left)
+            _walk(node.right)
+        elif isinstance(node, ast.UnaryOp) and type(node.op) in _ALLOWED_UNARYOPS:
+            _walk(node.operand)
+        elif isinstance(node, ast.Constant) and isinstance(node.value, (int, float)):
+            return
+        elif isinstance(node, ast.Name):
+            names.add(node.id)
+        else:
+            raise ValueError(
+                f"Unsupported operation {operation!r}: only arithmetic on "
+                "declared variables and numeric constants is allowed."
+            )
+
+    _walk(tree)
+    return names
 
 
 def apply_operation(operation: str, variables: dict[str, xr.DataArray]) -> xr.DataArray:

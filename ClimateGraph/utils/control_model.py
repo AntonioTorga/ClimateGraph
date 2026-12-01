@@ -51,11 +51,13 @@ class AnalysisModel(BaseModel):
     @field_validator("output_path")
     @classmethod
     def val_output_path(cls, v: Path):
-        """Resolve the output path, creating the directory if it does not exist."""
-        v = v.resolve()
-        if not v.exists():
-            v.mkdir(parents=True)
-        return v
+        """Resolve the output path to an absolute one.
+
+        Deliberately does not create it: validating a control file should say
+        whether it is valid, not leave directories behind. ``Plot.savefig``
+        makes the whole chain when it has something to write.
+        """
+        return v.resolve()
 
 
 PlotModel = Plot.build_config_union()
@@ -113,9 +115,6 @@ class DataModel(BaseModel):
     vars: dict[str, VarModel] | list[str] | None = Field(default=None)
     crs: CRSEnum = Field(default=CRSEnum.platecarree)
     load_mode: Literal["safe", "unsafe"] = Field(default="safe")
-    # Falls back to analysis.output_path/.cache/ when unset. Only
-    # Reader._resolve_paths consumes it; local-only readers ignore it.
-    cache_dir: Path | None = Field(default=None)
     # Where Reader._save writes the processed dataset, as a NetCDF file path.
     save_to: Path | None = Field(default=None)
     # Station sidecar, for the point-surface CSV readers. Declared rather than

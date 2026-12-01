@@ -8,14 +8,27 @@ from ClimateGraph.plot.plots import (
     TimeCycleConfig,
     TimeSeriesConfig,
 )
-from ClimateGraph.utils.general_utils import TimeUnitEnum
+from ClimateGraph.utils.dataset_utils import rest_reduction
+from ClimateGraph.utils.general_utils import ReductionMethodEnum, TimeUnitEnum
 
 
 class TestTimeSeriesConfig:
     def test_minimal(self):
         cfg = TimeSeriesConfig(type="timeseries", data="DMC", vars=["T"])
         assert cfg.data == ["DMC"]  # single dataset wrapped into a list
-        assert cfg.reduction_method.value == "mean"
+        assert rest_reduction(cfg.dim_reduce) is ReductionMethodEnum.mean
+
+    def test_a_leftover_reduction_method_still_validates(self):
+        cfg = TimeSeriesConfig(
+            type="timeseries", data="DMC", vars=["T"], reduction_method="mean"
+        )
+        assert rest_reduction(cfg.dim_reduce) is ReductionMethodEnum.mean
+
+    def test_the_replacement_is_accepted(self):
+        cfg = TimeSeriesConfig(
+            type="timeseries", data="DMC", vars=["T"], dim_reduce={"*": "max"}
+        )
+        assert rest_reduction(cfg.dim_reduce) is ReductionMethodEnum.max
 
     def test_alias_type_accepted(self):
         cfg = TimeSeriesConfig(type="ts", data="DMC", vars="T")

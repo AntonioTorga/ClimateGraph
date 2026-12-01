@@ -48,7 +48,6 @@ plots:
     time: "15/6/2021"
     dim_reduce:
       z: {method: isel, value: 0}
-    reduction_method: mean
     levels: 12
     vars:
       PM25: "ug/m**3"

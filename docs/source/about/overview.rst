@@ -110,9 +110,9 @@ it**. That holds for a grid and for a station network, and it is what makes
 everything else general.
 
 It does not hold for a satellite swath, whose spatial coordinates vary with
-time — the geometry itself moves. ``SatelliteSwath`` therefore exists as a bucket
-but cannot currently be used. Real coordinate-reference-system support belongs
-with that same work; today ``crs`` accepts a single value.
+time — the geometry itself moves. There is no topology for one yet. Real
+coordinate-reference-system support belongs with that same work; today ``crs``
+accepts a single value.
 
 Future work
 -----------

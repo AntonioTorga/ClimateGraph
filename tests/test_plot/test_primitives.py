@@ -26,6 +26,7 @@ from ClimateGraph.plot.primitives import (
     Series,
     SeriesConfig,
 )
+from ClimateGraph.utils.dataset_utils import rest_reduction
 from ClimateGraph.utils.general_utils import ReductionMethodEnum
 
 
@@ -55,7 +56,7 @@ class TestPrimitiveRegistry:
 class TestPrimitiveConfigs:
     def test_series_defaults_and_required_x(self):
         cfg = SeriesConfig(type="series", dataset="d", x="time")
-        assert cfg.reduction_method.value == "mean"
+        assert rest_reduction(cfg.dim_reduce) is ReductionMethodEnum.mean
         assert cfg.var is None and cfg.unit is None
 
     def test_series_missing_x_rejected(self):

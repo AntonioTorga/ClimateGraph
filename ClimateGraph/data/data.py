@@ -20,8 +20,8 @@ from ClimateGraph.utils.dataset_utils import (
     change_unit,
     dim_reduction,
     normalize_vars,
+    rest_reduction,
 )
-from ClimateGraph.utils.general_utils import ReductionMethodEnum
 from ClimateGraph.utils.registry import RegistryMixin
 from ClimateGraph.utils.resample_engine import ResampleEngine, get_engine
 
@@ -263,10 +263,9 @@ class Data(RegistryMixin, ABC):
 
     def load_obj(self):
         """Read the dataset into ``obj`` by building
-        a ReadSpec and invoking ``reader.read(spec)``. ``load_mode``,
-        ``cache_dir`` and ``engine`` are pulled out of ``reader_kwargs``
-        if present; the remainder lives on ``spec.extras`` for the
-        subclass to consume.
+        a ReadSpec and invoking ``reader.read(spec)``. ``load_mode`` and
+        ``engine`` are pulled out of ``reader_kwargs`` if present; the
+        remainder lives on ``spec.extras`` for the subclass to consume.
 
         Returns
         -------
@@ -275,13 +274,11 @@ class Data(RegistryMixin, ABC):
         """
         extras = dict(self.reader_kwargs)
         load_mode = extras.pop("load_mode", "safe")
-        cache_dir = extras.pop("cache_dir", None)
         engine = extras.pop("engine", None)
         spec = ReadSpec(
             paths=self.path if isinstance(self.path, list) else [self.path],
             vars=self.vars,
             load_mode=load_mode,
-            cache_dir=cache_dir,
             engine=engine,
             extras=extras,
         )
@@ -292,7 +289,6 @@ class Data(RegistryMixin, ABC):
         self,
         var_name: str,
         in_unit: str | None = None,
-        reduction_func: str | None = None,
         keep_dims: str | list[str] | None = None,
         reduction_dims: str | list[str] | None = None,
         as_array: bool = False,
@@ -306,14 +302,17 @@ class Data(RegistryMixin, ABC):
             Variable name.
         in_unit : str | None, optional
             Measure of unit in which to convert the variable, by default None
-        reduction_func : str | None, optional
-            name of function with which to reduce the variable dimensions, dimensions in reduction_dims or, that aren't in keep_dims arg. Works only if keep_dims or reduction_dims is also specified. By default None
         keep_dims : str | list[str] | None, optional
-            Dimensions to keep after reducing the others with the reduction_func. Only works if reduction_func is not None. By default None
+            Dimensions to keep; every other one is reduced away. By default None
         reduction_dims : str | list[str] | None, optional
-            Dimensions to reduce with the reduction_func. Only works if reduction_func is not None. By default None
+            Dimensions to reduce, named outright instead of by complement.
+            By default None
         as_array : bool, optional
             Boolean representing if the resulting data will be returned in numpy.ndarray format, by default False
+        dim_reduce : dict[str, str | dict] | None, optional
+            Per-dimension reductions and selections. Its ``'*'`` entry names
+            how ``keep_dims``/``reduction_dims`` collapse what is left, and
+            defaults to ``mean``. By default None
 
         Returns
         -------
@@ -335,18 +334,14 @@ class Data(RegistryMixin, ABC):
         if dim_reduce is not None:
             xa = dim_reduction(xa, dim_reduce, name=var_name)
 
-        if reduction_func is not None:
-            reduction_func = (
-                ReductionMethodEnum(reduction_func).func
-                if isinstance(reduction_func, str)
-                else reduction_func
-            )
-            if reduction_dims is None and keep_dims is not None:
+        if reduction_dims is not None or keep_dims is not None:
+            if reduction_dims is None:
                 reduction_dims = list(set(self.dims) - set(keep_dims))
-            xa = xa.reduce(reduction_func, reduction_dims)
+            func = rest_reduction(dim_reduce).func
+            xa = xa.reduce(func, reduction_dims)
             _record(
                 xa,
-                f"reduced {var_name!r} over {reduction_dims} with {reduction_func.__name__}",
+                f"reduced {var_name!r} over {reduction_dims} with {func.__name__}",
             )
 
         if in_unit is not None:
@@ -400,7 +395,7 @@ class Data(RegistryMixin, ABC):
         self,
         other: "Data",
         vars: str | list[str],
-        radius_of_influence: int = 10000,
+        radius_of_influence: int,
         engine: str | ResampleEngine = "pyresample",
         engine_kwargs: dict | None = None,
     ) -> xr.Dataset:
@@ -425,8 +420,10 @@ class Data(RegistryMixin, ABC):
             Data whose vars are reprojected onto ``self``'s geometry.
         vars : str | list[str]
             Variable name or list of names to resample.
-        radius_of_influence : int, optional
-            Radius length in meters to use for resampling. by default 10000
+        radius_of_influence : int
+            Radius length in meters to use for resampling. Required rather
+            than defaulted, so ``BaseDomainConfig`` stays the one place the
+            default is written and the two cannot drift apart.
         engine : str | ResampleEngine, optional
             Resample backend name or instance. Default ``"pyresample"``.
         engine_kwargs : dict | None, optional
@@ -501,13 +498,6 @@ class Data(RegistryMixin, ABC):
             f"spatially resampled {list(resampled_vars)} from {other.name} "
             f"({type(other).__name__}) to {self.name} ({type(self).__name__})",
         )
-
-        save_to = self.reader_kwargs.get("save_resampled_to")
-        if save_to:
-            target = Path(save_to)
-            target.parent.mkdir(parents=True, exist_ok=True)
-            result.to_netcdf(target)
-            _record(result, f"saved resampled data to {target}")
 
         other._resample_cache[cache_key] = result
         return result

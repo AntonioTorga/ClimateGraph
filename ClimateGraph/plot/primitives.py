@@ -11,7 +11,10 @@ from matplotlib.patches import Patch
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from ClimateGraph.utils.config_utils import split_ref
-from ClimateGraph.utils.dataset_utils import axis_arrays, drop_nan_points
+from ClimateGraph.utils.dataset_utils import (
+    axis_arrays,
+    drop_nan_points,
+)
 from ClimateGraph.utils.general_utils import ReductionMethodEnum
 from ClimateGraph.utils.geo_utils import step_metres
 from ClimateGraph.utils.plot_utils import bin_statistic, nice_edges
@@ -69,8 +72,9 @@ class SubplotConfig(BaseModel):
     # Wins over the plot-level `time` for this subplot alone, so two windows can
     # overlay on one figure. None follows the plot's time iteration.
     time: str | None = None
+    # A layer's entries win over the plot-level ones, including the '*' entry
+    # that says how to collapse what is left over.
     dim_reduce: dict[str, str | dict] | None = None
-    reduction_method: ReductionMethodEnum = ReductionMethodEnum.mean
     unit: str | None = None
     label: str | None = None
 

@@ -28,6 +28,12 @@ class VariablePerFileReader(CSVPointSurfaceReader):
     """
 
     type_aliases = ["variable-per-file"]
+
+    class Options(CSVPointSurfaceReader.Options):
+        """Adds the file each variable is read from."""
+
+        var_files: dict[str, str]
+
     default_station_key = "Estación"
     default_time_col = "Fecha"
     time_format = "%d-%b-%Y %H:%M:%S"

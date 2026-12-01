@@ -47,6 +47,13 @@ class CSVPointSurfaceReader(DefaultPointSurfaceReader):
     # of vars; filter the rename map to what's actually present in each piece.
     restrict_rename_to_present = True
 
+    sites_table = True
+
+    class Options(DefaultPointSurfaceReader.Options):
+        """Adds the data file's time column."""
+
+        time_col: str | None = None
+
     # Subclass-supplied defaults; overridable per data block via ``spec.extras``.
     default_station_key: str = "station_id"
     default_time_col: str = "time"
