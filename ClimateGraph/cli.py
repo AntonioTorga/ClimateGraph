@@ -68,7 +68,7 @@ def run(
     if is_v2(load_raw(control_file)):
         typer.echo(
             f"{control_file}: v2 control files do not run yet. "
-            "`climategraph check` validates one.",
+            "`ClimateGraph check` validates one.",
             err=True,
         )
         raise typer.Exit(1)

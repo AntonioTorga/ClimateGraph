@@ -112,9 +112,33 @@ class TestErrors:
 
     def test_a_v1_file_points_at_migrate(self, tmp_path):
         write(tmp_path / "v1.yaml", {"analysis": {"output_path": "x"}, "data": {}})
-        with pytest.raises(ConfigError, match="climategraph migrate"):
+        with pytest.raises(ConfigError, match="ClimateGraph migrate"):
             load_config(tmp_path / "v1.yaml")
 
     def test_anchor_holders_are_ignored(self, tmp_path, base):
         base[".anchors"] = {"anything": 1}
         load_config(write(tmp_path / "c.yaml", base))
+
+
+class TestMessages:
+    def test_data_hint_depends_on_where_it_is(self, tmp_path, base):
+        base["data"] = {}
+        base["plots"]["serie"]["data"] = ["DMC"]
+        with pytest.raises(ConfigError) as info:
+            load_config(write(tmp_path / "c.yaml", base))
+        lines = str(info.value).splitlines()
+        assert "data: Extra inputs are not permitted (in v2: sources)" in lines
+        assert (
+            "plots.serie.data: Extra inputs are not permitted (in v2: compare, or source in a map)"
+            in lines
+        )
+
+    def test_a_bad_operation_is_one_clean_line(self, tmp_path, base):
+        base["sources"]["WRF"]["vars"]["X"] = "= exp(T2)"
+        with pytest.raises(ConfigError) as info:
+            load_config(write(tmp_path / "c.yaml", base))
+        (line,) = str(info.value).splitlines()
+        assert line.startswith(
+            "sources.WRF.vars.X: variable '= exp(T2)': Unsupported operation"
+        )
+        assert "Value error" not in line

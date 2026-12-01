@@ -4,26 +4,17 @@ Kept apart from the schema, which reads nothing, so a control file can be
 validated on a machine that does not have its data.
 """
 
-import difflib
 import glob
 import re
 from dataclasses import dataclass
-from pathlib import Path
 
 import geopandas as gpd
-import pandas as pd
 
-from ClimateGraph.reader import Reader
-from ClimateGraph.utils.table_utils import (
-    POINT_COLUMN_ALIASES,
-    norm_key,
-    read_table,
-    resolve_column,
-)
+from ClimateGraph.data.stations import StationTable
 
 from .model import ConfigFile
 from .plots import CustomPlot
-from .sources import PATH_FIELDS, PointsTable, SourceConfig
+from .sources import PATH_FIELDS, SourceConfig
 
 _FIELD = re.compile(r"\{(" + "|".join(PATH_FIELDS) + r")\}")
 
@@ -40,43 +31,6 @@ class Issue:
         return f"{self.level.upper()} {self.where}: {self.message}"
 
 
-@dataclass
-class Stations:
-    """A source's stations as its table lists them, and the files that back them."""
-
-    keys: list[str]
-    ids: list[str]
-    columns: list[str]
-    table: Path | None
-    frame: pd.DataFrame | None = None
-    available: set[str] | None = None
-    """Keys with data files, when the file names say so; None when unknown."""
-
-    def match(self, value) -> list[int]:
-        """Rows whose id or key is ``value``."""
-        wanted = norm_key(value)
-        return [
-            i
-            for i, (k, n) in enumerate(zip(self.keys, self.ids, strict=True))
-            if wanted in (norm_key(k), norm_key(n))
-        ]
-
-    def filter(self, conditions: dict) -> list[int] | None:
-        """Rows meeting every ``{column: value or [values]}``; None without a table."""
-        if self.frame is None:
-            return None
-        keep = pd.Series(True, index=self.frame.index)
-        for column, wanted in conditions.items():
-            values = {
-                norm_key(v) for v in (wanted if isinstance(wanted, list) else [wanted])
-            }
-            keep &= self.frame[column].map(norm_key).isin(values)
-        return [i for i, k in enumerate(keep) if k]
-
-    def suggest(self, value) -> list[str]:
-        return difflib.get_close_matches(str(value), [*self.ids, *self.keys], n=3)
-
-
 def glob_pattern(path: str) -> str:
     """A path with its placeholders widened to ``*``."""
     return _FIELD.sub("*", path)
@@ -88,78 +42,15 @@ def source_paths(source: SourceConfig) -> list[str]:
     return [source.path] if isinstance(source.path, str) else list(source.path)
 
 
-def stations_of(source: SourceConfig) -> Stations | None:
-    """The stations a source's table lists; None when it has no table.
-
-    Raises
-    ------
-    ValueError
-        If the table cannot be read or lacks a declared column.
-    """
-    if source.points is not None:
-        points = source.points
-        if isinstance(points, list):
-            names = [p.name for p in points]
-            return Stations(
-                keys=names, ids=names, columns=["name", "lat", "lon"], table=None
-            )
-        table = points if not isinstance(points, PointsTable) else points.table
-        frame = read_table(Path(table))
-        configured = points if isinstance(points, PointsTable) else None
-        name = resolve_column(
-            frame.columns,
-            "name",
-            configured.name if configured else None,
-            POINT_COLUMN_ALIASES["name"],
-        )
-        for logical in ("lat", "lon"):
-            resolve_column(
-                frame.columns,
-                logical,
-                getattr(configured, logical, None),
-                POINT_COLUMN_ALIASES[logical],
-            )
-        names = [str(v) for v in frame[name]]
-        return Stations(
-            keys=names,
-            ids=names,
-            columns=list(frame.columns),
-            table=Path(table),
-            frame=frame,
-        )
-    if source.sites is None:
-        return None
-    sites = source.sites
-    frame = read_table(sites.table)
-    key = sites.key or Reader.lookup(source.reader).default_station_key
-    ident = sites.id or key
-    for role, column in (("key", key), ("id", ident)):
-        if column not in frame.columns:
-            raise ValueError(
-                f"sites.{role} {column!r} is not a column of {sites.table} (has {list(frame.columns)})."
-            )
-    stations = Stations(
-        keys=[str(v) for v in frame[key]],
-        ids=[str(v) for v in frame[ident]],
-        columns=list(frame.columns),
-        table=sites.table,
-        frame=frame,
-    )
-    reader = Reader.lookup(source.reader)
-    if reader.__name__ == "StationPerFileReader":
-        stems = {
-            norm_key(Path(f).stem)
-            for p in source_paths(source)
-            for f in glob.glob(glob_pattern(p))
-        }
-        stations.available = {k for k in stations.keys if norm_key(k) in stems}
-    return stations
+def stations_of(source: SourceConfig) -> StationTable | None:
+    """The stations a source's table lists; None when it has no table."""
+    return StationTable.of(source)
 
 
 def check_files(cfg: ConfigFile) -> list[Issue]:
     """Everything that reading the disk can show is wrong, without reading data."""
     issues: list[Issue] = []
-    tables: dict[str, Stations | None] = {}
+    tables: dict[str, StationTable | None] = {}
     for name, source in cfg.sources.items():
         for path in source_paths(source):
             if not glob.glob(glob_pattern(path)):

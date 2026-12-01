@@ -77,7 +77,8 @@ def parse_var(entry: "str | VarSpec") -> VarSpec:
             return VarSpec(operation=body[1:].strip(), unit=unit or None)
         return VarSpec(name=body, unit=unit or None)
     except ValidationError as err:
-        raise ValueError(f"variable {entry!r}: {err.errors()[0]['msg']}") from err
+        reason = err.errors()[0]["msg"].removeprefix("Value error, ")
+        raise ValueError(f"variable {entry!r}: {reason}") from err
 
 
 def _check_short_var(entry: "str | VarSpec") -> "str | VarSpec":
@@ -216,11 +217,12 @@ class SourceConfig(BaseModel):
 
     @property
     def form(self) -> str:
-        """``grid`` or ``points``: the shape this source reads into."""
+        """``grid``, ``points`` or ``obs``: the shape this source reads into."""
         if self.points is not None:
             return "points"
-        topology = Reader.lookup(self.reader).topology.lower()
-        return "grid" if topology == "regulargrid" else "points"
+        from ClimateGraph.data.forms import form_kind
+
+        return form_kind(Reader.lookup(self.reader).topology)
 
     def var_names(self) -> set[str] | None:
         """Canonical names this source declares; None when it keeps every variable."""

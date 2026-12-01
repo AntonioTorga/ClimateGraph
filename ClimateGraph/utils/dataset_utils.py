@@ -144,10 +144,17 @@ def dim_reduction(
     for dim, dim_spec in spec.items():
         if dim == REST_DIM or dim not in obj.dims:
             continue
-        method = (
-            dim_spec if isinstance(dim_spec, str) else dim_spec.get("method", "mean")
-        )
-        value = None if isinstance(dim_spec, str) else dim_spec.get("value")
+        if (
+            isinstance(dim_spec, dict)
+            and len(dim_spec) == 1
+            and next(iter(dim_spec)) in ("isel", "sel")
+        ):
+            # The v2 shorthand: {isel: 0} is {method: isel, value: 0}.
+            ((method, value),) = dim_spec.items()
+        elif isinstance(dim_spec, str):
+            method, value = dim_spec, None
+        else:
+            method, value = dim_spec.get("method", "mean"), dim_spec.get("value")
         if method == "isel":
             idx = value if value is not None else 0
             obj = obj.isel({dim: idx})
@@ -160,6 +167,63 @@ def dim_reduction(
             obj = obj.reduce(func, dim)
             _record(obj, f"{name} reduced {dim!r} with {method}")
     return obj
+
+
+def reduce_vars(
+    ds: xr.Dataset,
+    spec: dict | None,
+    var_specs: dict | None,
+    skip: tuple[str, ...] = (),
+    name: str = "",
+) -> xr.Dataset:
+    """Apply a dataset-wide ``dim_reduce``, overridden per variable.
+
+    A variable's own ``reduce`` wins over the dataset's entry for the same
+    dimension, so O3 can stay at the surface while NO2 is summed over the
+    column. Without per-variable entries this is ``dim_reduction`` on the
+    whole dataset.
+
+    Parameters
+    ----------
+    ds : xr.Dataset
+        Data to reduce.
+    spec : dict | None
+        The dataset-wide entries.
+    var_specs : dict | None
+        Variable specs keyed by canonical name; each may carry ``reduce``.
+    skip : tuple[str, ...]
+        Dimensions to leave alone, such as the one files are concatenated on.
+    name : str
+        Identifier for history records.
+
+    Returns
+    -------
+    xr.Dataset
+        The reduced dataset.
+    """
+    spec = {d: s for d, s in (spec or {}).items() if d not in skip}
+    per_var = {
+        var: {d: s for d, s in vs["reduce"].items() if d not in skip}
+        for var, vs in (var_specs or {}).items()
+        if isinstance(vs, dict) and vs.get("reduce")
+    }
+    if not any(per_var.values()):
+        return dim_reduction(ds, spec, name=name) if spec else ds
+
+    reduced = {}
+    for var in ds.data_vars:
+        merged = {**spec, **per_var.get(var, {})}
+        da = dim_reduction(ds[var], merged, name=f"{name} {var}") if merged else ds[var]
+        # A selected dim leaves a scalar coord, and a coord spanning a reduced
+        # dim changes shape; either would clash with a variable that kept it.
+        clashing = [
+            c
+            for c in da.coords
+            if c not in da.dims
+            and (da[c].ndim == 0 or (c in ds.coords and da[c].dims != ds[c].dims))
+        ]
+        reduced[var] = da.drop_vars(clashing)
+    return xr.Dataset(reduced, attrs=ds.attrs)
 
 
 # TODO: make this into accessors

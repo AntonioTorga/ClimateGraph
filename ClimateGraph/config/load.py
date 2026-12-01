@@ -16,7 +16,7 @@ READERS = {".json": json.load, ".yaml": yaml.safe_load, ".yml": yaml.safe_load}
 # v1 keys a v2 file may still carry, and what replaced each.
 RENAMED = {
     "analysis": "environment",
-    "data": "sources (or compare / source in a plot)",
+    "data": "compare, or source in a map",
     "domains": "where",
     "time": "when",
     "dim_reduce": "reduce",
@@ -176,8 +176,14 @@ def apply_plot_defaults(data: dict) -> dict:
     return data
 
 
-def _renamed_hint(key) -> str:
-    return f" (in v2: {RENAMED[key]})" if key in RENAMED else ""
+# The same v1 key, written at the top of the file.
+RENAMED_AT_TOP = {"data": "sources"}
+
+
+def _renamed_hint(key, top: bool = False) -> str:
+    hint = RENAMED_AT_TOP.get(key) if top else None
+    hint = hint or RENAMED.get(key)
+    return f" (in v2: {hint})" if hint else ""
 
 
 def _location(loc: tuple, data) -> str:
@@ -231,14 +237,19 @@ def format_errors(err: ValidationError, data: dict) -> str:
         where = _location(item["loc"], data)
         message = item["msg"].removeprefix("Value error, ")
         if item["type"] == "extra_forbidden" and item["loc"]:
-            message += _renamed_hint(item["loc"][-1])
+            message += _renamed_hint(item["loc"][-1], top=len(item["loc"]) == 1)
         found.append((where, item["type"], message))
-    # Where one member of a union explains the problem, the others are noise.
-    explained = {w for w, kind, _ in found if kind not in _BRANCH_MISMATCH}
+    # Where one member of a union explains the problem, at that place or
+    # inside it, the other members' complaints are noise.
+    explaining = [w for w, kind, _ in found if kind not in _BRANCH_MISMATCH]
+
+    def explained(where: str) -> bool:
+        return any(w == where or w.startswith(where + ".") for w in explaining)
+
     lines = [
         f"{w}: {m}" if w else m
         for w, kind, m in found
-        if not (kind in _BRANCH_MISMATCH and w in explained)
+        if not (kind in _BRANCH_MISMATCH and explained(w))
     ]
     return "\n".join(dict.fromkeys(lines))
 
@@ -270,6 +281,6 @@ def load_config(path: Path | str) -> ConfigFile:
     if not is_v2(data):
         raise ConfigError(
             f"{path}: not a v2 control file (no environment:). "
-            "A v1 file can be translated with `climategraph migrate`."
+            "A v1 file can be translated with `ClimateGraph migrate`."
         )
     return validate(data)

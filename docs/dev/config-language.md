@@ -469,11 +469,18 @@ lectura lazy: lo que hoy son `RegularGrid` y `PointSurface`, más `Obs`.
   mapping en línea (`{T: "T2 [K]"}`) hay que entrecomillarla, porque ahí `[`
   abre una lista. Las claves de nivel raíz que empiezan con `.` se ignoran, para
   guardar anclas.
-- **`climategraph check`** separa dos niveles: el esquema no lee nada (valida en
+- **Qué archivos se abren** (Etapa 3, `data/source.py`): `{year}`/`{month}`
+  toman los años (meses) de los `when`, corridos por `read.time_offset` a la
+  hora de los archivos; `{site}` sin estaciones pedidas toma todas las de la
+  planilla, no `*` (que también calzaría con la planilla si está junto a los
+  datos). Con una lista o un glob, WRF y CHIMERE dicen el intervalo de cada
+  archivo por su nombre (1953 archivos en ~20 ms); los demás readers de grilla
+  lo leen de la cabecera, y los CSV se leen enteros.
+- **`ClimateGraph check`** separa dos niveles: el esquema no lee nada (valida en
   una máquina sin los datos) y `check` además mira el disco: que haya archivos,
   que existan las columnas de las planillas, que cada estación pedida exista, y
   cuenta las figuras.
-- **`climategraph migrate`** escribe `match.radius` explícito donde v1 usaba su
+- **`ClimateGraph migrate`** escribe `match.radius` explícito donde v1 usaba su
   default de 50 km (en v2 el default sale del tamaño de celda), reescribe las
   rutas relativas para que apunten a lo mismo desde el archivo nuevo, descarta
   con aviso lo que v1 ignoraba, sube a `plots.defaults` y a
@@ -485,8 +492,8 @@ lectura lazy: lo que hoy son `RegularGrid` y `PointSurface`, más `Obs`.
 
 ## 5. Dónde calza en el plan
 
-Reemplaza las etapas 1.5 a 4 del plan anterior. El esquema, `climategraph
-check` y `climategraph migrate` existen desde la Etapa 2 (`ClimateGraph/config/`);
+Reemplaza las etapas 1.5 a 4 del plan anterior. El esquema, `ClimateGraph
+check` y `ClimateGraph migrate` existen desde la Etapa 2 (`ClimateGraph/config/`);
 el motor que los ejecuta llega en las etapas 3 a 6, junto al viejo, que sigue
 corriendo las configs v1 hasta el corte.
 

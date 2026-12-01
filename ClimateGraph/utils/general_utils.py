@@ -129,6 +129,13 @@ Timestep = Annotated[TimeUnitEnum, AfterValidator(resampleable)]
 TimeBucket = Annotated[TimeUnitEnum, AfterValidator(groupable)]
 
 
+def nansum_or_nan(values, axis=None, **kwargs):
+    """``nansum``, except that a slice with no valid value sums to NaN, not 0."""
+    total = np.nansum(values, axis=axis)
+    valid = np.sum(~np.isnan(values), axis=axis)
+    return np.where(valid > 0, total, np.nan)
+
+
 class ReductionMethodEnum(str, Enum):
     """Enum used for Reduction Method handling. Keeps consistent Reduction methods values."""
 
@@ -141,6 +148,7 @@ class ReductionMethodEnum(str, Enum):
     mean = ("mean", np.nanmean)
     min = ("min", np.nanmin)
     max = ("max", np.nanmax)
+    sum = ("sum", nansum_or_nan)
 
 
 class ReferenceEnum(str, Enum):

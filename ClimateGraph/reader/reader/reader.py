@@ -16,7 +16,7 @@ import pandas as pd
 import xarray as xr
 from pydantic import BaseModel, ConfigDict, Field
 
-from ClimateGraph.utils.dataset_utils import _record, apply_operation, dim_reduction
+from ClimateGraph.utils.dataset_utils import _record, apply_operation, reduce_vars
 from ClimateGraph.utils.general_utils import manage_path
 
 log = logging.getLogger(__name__)
@@ -225,14 +225,35 @@ class Reader(ABC):
 
     @staticmethod
     def _dim_reduce(ds: xr.Dataset, spec: ReadSpec) -> xr.Dataset:
-        """Apply per-dimension reductions from ``spec.extras['dim_reduce']``.
+        """Apply ``spec.extras['dim_reduce']``, with each variable's ``reduce`` on top.
 
-        No-op when the key is absent.
+        No-op when neither is set.
         """
-        dr = spec.extras.get("dim_reduce")
-        if not dr:
-            return ds
-        return dim_reduction(ds, dr, name=str(spec.paths[0].stem))
+        return reduce_vars(
+            ds, spec.extras.get("dim_reduce"), spec.vars, name=str(spec.paths[0].stem)
+        )
+
+    @classmethod
+    def file_time_spans(
+        cls, paths: list[Path]
+    ) -> list[tuple[pd.Timestamp, pd.Timestamp] | None]:
+        """First and last time each file holds, without reading its data.
+
+        None for a file whose span cannot be told cheaply; that file is read
+        whatever period is asked for. Readers whose files say it override.
+
+        Parameters
+        ----------
+        paths : list[Path]
+            The files, in any order.
+
+        Returns
+        -------
+        list[tuple[pd.Timestamp, pd.Timestamp] | None]
+            One entry per path, in the same order, in the file's own time
+            (before any ``time_offset``).
+        """
+        return [None] * len(paths)
 
     @staticmethod
     def _apply_operations(ds: xr.Dataset, spec: ReadSpec) -> xr.Dataset:
