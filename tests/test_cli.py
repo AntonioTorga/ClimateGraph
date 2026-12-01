@@ -162,3 +162,10 @@ def test_run_refuses_a_v2_file(tmp_path):
     result = runner.invoke(app, ["run", str(write_v2(tmp_path))])
     assert result.exit_code == 1
     assert "do not run yet" in result.output
+
+
+def test_check_prints_the_plan(tmp_path):
+    result = runner.invoke(app, ["check", str(write_v2(tmp_path)), "--plan"])
+    assert result.exit_code == 0, result.output
+    assert "Plan: 1 read(s)" in result.output
+    assert "read MODEL: PM25; 1/6/2021 + 2/6/2021" in result.output

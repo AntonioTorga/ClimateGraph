@@ -13,6 +13,7 @@ from ClimateGraph.appkernel import AppKernel
 from ClimateGraph.config import ConfigError, is_v2, load_config, load_raw
 from ClimateGraph.config.check import check_files, figure_count
 from ClimateGraph.config.migrate import MigrationError, migrate_file
+from ClimateGraph.products import build, describe
 
 app = typer.Typer(
     name="ClimateGraph",
@@ -84,6 +85,13 @@ def check(
             exists=True, dir_okay=False, resolve_path=True, help="A v2 control file."
         ),
     ],
+    plan: Annotated[
+        bool,
+        typer.Option(
+            "--plan",
+            help="Also print the steps a run would take and what each source would read.",
+        ),
+    ] = False,
 ):
     """Validate a v2 control file and the files it names, and count its figures. Reads no data."""
     try:
@@ -110,6 +118,9 @@ def check(
         typer.echo(str(issue), err=True)
     if any(issue.level == "error" for issue in issues):
         raise typer.Exit(1)
+    if plan:
+        for line in describe(build(cfg)):
+            typer.echo(line)
 
 
 @app.command()

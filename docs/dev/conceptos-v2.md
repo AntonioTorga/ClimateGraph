@@ -96,7 +96,7 @@ las estaciones en los archivos (`key`, el código) y cómo deben llamarse en
 títulos y archivos (`id`, el nombre). Al leer, cada estación queda nombrada por
 su `id`, con su código como coordenada, y marcada con su red.
 
-*Hoy: existe (Etapa 3). Nadie lo llama todavía; lo llamará el planner.*
+*Hoy: existe (Etapa 3); lo llama el planner (Etapa 5).*
 
 ---
 
@@ -335,7 +335,59 @@ cuenta las llamadas).
 
 ---
 
-## 10. Dónde vive cada cosa en el código
+## 10. El planner: de la config a las figuras
+
+Hasta la Etapa 4 cada pieza sabía hacer su parte, pero nadie las encadenaba.
+El planner (`products/`) mira la config entera antes de leer un byte, arma un
+grafo de pasos y lo ejecuta una vez.
+
+**Todo se describe como capas.** Un gráfico es una lista de capas, como en
+`custom`: un `timeseries` es una capa `series` por fuente comparada; un
+`scatter`, una capa con los roles `x` e `y`; un `spatial-overlay`, un campo y
+estaciones encima. Las capas de un `custom` son las suyas. Así, la Etapa 6
+puede dibujar todo con el motor de `custom`, y comparar variables o niveles es
+solo poner dos capas de la misma fuente:
+
+```yaml
+layers:
+  - {type: series, source: MODEL, var: Temperatura, x: time, reduce: {z: {isel: 0}}}
+  - {type: series, source: MODEL, var: Temperatura, x: time, reduce: {z: {isel: 2}}}
+```
+
+**El grafo.** Cada paso es un nodo con una llave que se calcula antes de
+ejecutar: el operador, sus parámetros y las llaves de sus entradas. Dos pasos
+con la misma llave son el mismo paso, así que el trabajo compartido se hace una
+vez. Por cada gráfico, periodo y lugar la cadena es:
+
+```
+leer ─▶ select ─▶ unidades ─▶ [Comparison] ─▶ [aggregate_time] ─▶ capas
+```
+
+Cada fuente se lee una sola vez, con la unión de lo que piden todos sus usos:
+variables, periodos y estaciones. Con el ejemplo de WRF contra DMC (dos
+gráficos, mensual y anual, por estación) quedan 2 lecturas, **1 comparación
+compartida** por los dos gráficos y 4 agregaciones. v1 remuestreaba en cada
+una de las 30 figuras.
+
+**Ejecutar.** Los pasos corren en orden. Un resultado de estaciones o filas
+es chico y queda en memoria apenas existe, así los pasos y las figuras que lo
+usan no releen las fuentes; las grillas siguen perezosas. Lo intermedio se
+suelta cuando nadie más lo necesita. Al final se arma cada figura: se abren
+sus estaciones (`per: site`), y cada capa se reduce a los ejes que dibuja (la
+entrada `"*"` colapsa el resto, como en v1). Una figura sin nada que dibujar se
+salta con un aviso que la nombra.
+
+**Ver el plan antes de correr.** `ClimateGraph check cfg.yaml --plan` imprime
+qué leerá cada fuente y qué pasos se comparten.
+
+*Hoy: existe (Etapa 5). Las capas calzan con lo que v1 calculaba en sus loops
+(un test lo compara sobre los datos de prueba). Dos meses del ejemplo de WRF
+contra DMC corren en ~47 s sin workers; conectar `workers` y dibujar llegan en
+la Etapa 6.*
+
+---
+
+## 11. Dónde vive cada cosa en el código
 
 | idea | código | estado |
 |---|---|---|
@@ -344,9 +396,11 @@ cuenta las llamadas).
 | leer cada formato | `reader/` (los de siempre, más `mobile-csv`) | existe |
 | `where` | `selection/` (reemplaza a `domain/`) | Etapa 4, existe |
 | `compare` + `match`, operadores | `ops/` (`Comparison`, `sample_at`, `aggregate_time`, …) | Etapa 4, existe |
-| `per`, planner, caché | `products/` | Etapas 5 y 7 |
+| `per`, planner | `products/` | Etapa 5, existe |
+| caché en disco | `products/` | Etapa 7 |
 | dibujar | `plot/`, sin procesamiento | Etapa 6 |
 
 El motor viejo sigue corriendo las configs v1 hasta la Etapa 8, que lo borra.
 `ClimateGraph migrate` traduce una config v1 a v2, y `ClimateGraph check`
-valida una config v2 y cuenta sus figuras sin leer datos.
+valida una config v2 y cuenta sus figuras sin leer datos; con `--plan`, además
+muestra el plan.

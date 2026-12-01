@@ -247,6 +247,10 @@ class Source:
             extras=extras,
         )
         ds = self.reader.read(spec)
+        if self.kind == "points":
+            # A variable on stations alone (region, zone) describes them, not the weather.
+            attributes = [v for v in ds.data_vars if ds[v].dims == ("site",)]
+            ds = ds.set_coords(attributes)
 
         if specs is not None:
             wanted = list(vars) if vars is not None else list(specs)
