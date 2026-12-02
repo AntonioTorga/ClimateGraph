@@ -11,6 +11,8 @@ from pydantic import BaseModel
 
 from ClimateGraph.utils.registry import RegistryMixin
 
+from .axes import config_style
+
 if TYPE_CHECKING:
     import matplotlib as mpl
     import xarray as xr
@@ -57,7 +59,7 @@ class Primitive(RegistryMixin, ABC):
         """
         self.name = name
         self.subplot_config = subplot_config
-        self.style = dict(getattr(subplot_config, "model_extra", None) or {})
+        self.style = config_style(subplot_config)
 
     @classmethod
     def get_primitive_class(cls, name: str):

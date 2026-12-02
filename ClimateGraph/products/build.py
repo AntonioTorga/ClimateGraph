@@ -11,7 +11,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 
 from ClimateGraph.config.model import ConfigFile
-from ClimateGraph.config.plots import CustomPlot
+from ClimateGraph.config.plots import CustomPlot, MatchConfig
 from ClimateGraph.data.source import Source
 from ClimateGraph.data.variables import Catalog
 
@@ -212,6 +212,9 @@ def _pipeline(
         )
 
     compared = getattr(plot, "compare", None)
+    if plot_match(plot).support == "own":
+        # A non-co-sampled comparison: every source stays on its own places.
+        compared = None
     results = dict(prepared)
     if compared:
         names = list(compared) + [
@@ -249,6 +252,11 @@ def _pipeline(
             )
         leaves[(name, period)] = key
     return leaves
+
+
+def plot_match(plot) -> MatchConfig:
+    """A plot's ``match``, or the defaults."""
+    return getattr(plot, "match", None) or MatchConfig()
 
 
 def _unit(cfg: ConfigFile, catalog: Catalog, plot, var: str) -> str | None:

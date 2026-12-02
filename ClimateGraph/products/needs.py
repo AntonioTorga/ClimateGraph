@@ -41,6 +41,11 @@ class LayerNeed:
     label: str | None = None
     decoration: bool = False
     """Decorations keep every dimension ``reduce`` does not name."""
+    reduce_rest: bool = True
+    """Collapse every dimension off the axes; False for decorations and for
+    primitives that draw from the samples (a band's spread across stations)."""
+    by_role: bool = False
+    """The primitive takes its data as a Dataset keyed by role, even for one role."""
     config: object = None
     """The layer or decoration config, for drawing."""
 
@@ -92,9 +97,8 @@ def _map_layer(cfg: ConfigFile, source: str, var: str, base: dict) -> LayerNeed:
 def _custom_layer(layer, var: str | None, base: dict) -> LayerNeed:
     primitive = Primitive.get_primitive_class(layer.type)
     own_var = layer.var or var
-    roles = primitive.required_vars(layer, own_var) or {
-        "value": (layer.dataset, own_var)
-    }
+    declared = primitive.required_vars(layer, own_var)
+    roles = declared or {"value": (layer.dataset, own_var)}
     return LayerNeed(
         layer.type,
         {role: (source, v) for role, (source, v) in roles.items()},
@@ -105,6 +109,8 @@ def _custom_layer(layer, var: str | None, base: dict) -> LayerNeed:
         unit=layer.unit,
         label=layer.label,
         config=layer,
+        reduce_rest=primitive.reduces_to_axes,
+        by_role=bool(declared),
     )
 
 
@@ -123,5 +129,6 @@ def _decoration(decoration, var: str | None, base: dict) -> LayerNeed | None:
         unit=decoration.unit,
         label=decoration.label,
         decoration=True,
+        reduce_rest=False,
         config=decoration,
     )

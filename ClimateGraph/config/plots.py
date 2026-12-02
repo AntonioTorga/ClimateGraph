@@ -48,6 +48,9 @@ class MatchConfig(BaseModel):
     not be drawn: ``compare: [CHIMERE]`` with ``onto: DMC`` samples CHIMERE at
     DMC's stations."""
     cosample: bool = True
+    support: Literal["common", "own"] = "common"
+    """``own`` draws each source over its own space, with no common support:
+    a non-co-sampled comparison, marked as such in the figure."""
 
     @field_validator("dt")
     @classmethod
@@ -58,6 +61,14 @@ class MatchConfig(BaseModel):
             except ValueError as err:
                 raise ValueError(f"{v!r} is not a time tolerance ({err})") from err
         return v
+
+    @model_validator(mode="after")
+    def _own_has_no_support_to_name(self):
+        if self.support == "own" and self.onto is not None:
+            raise ValueError(
+                "support: own leaves every source on its own places, so it takes no onto."
+            )
+        return self
 
 
 class StrictGrid(GridConfig):

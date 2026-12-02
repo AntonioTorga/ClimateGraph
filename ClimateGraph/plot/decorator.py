@@ -11,6 +11,8 @@ from pydantic import BaseModel
 
 from ClimateGraph.utils.registry import RegistryMixin
 
+from .axes import config_style
+
 if TYPE_CHECKING:
     import matplotlib as mpl
     import xarray as xr
@@ -47,7 +49,7 @@ class Decorator(RegistryMixin, ABC):
         """
         self.name = name
         self.decoration_config = decoration_config
-        self.style = dict(getattr(decoration_config, "model_extra", None) or {})
+        self.style = config_style(decoration_config)
 
     @classmethod
     def get_decorator_class(cls, name: str):

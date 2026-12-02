@@ -251,6 +251,12 @@ class TestPlots:
         cfg = validate(base)
         assert cfg.plots["serie"].support_source() == "DMC"
 
+    def test_own_support_names_no_support(self, base):
+        base["plots"]["serie"]["match"] = {"support": "own"}
+        assert validate(base).plots["serie"].match.support == "own"
+        base["plots"]["serie"]["match"] = {"support": "own", "onto": "DMC"}
+        assert "support: own leaves every source on its own places" in errors_of(base)
+
     def test_match_fields(self, base):
         base["plots"]["serie"]["match"] = {"radius": "10 s"}
         assert "is not a length" in errors_of(base)

@@ -587,6 +587,13 @@ class _Run:
         return []
 
     def _apply_domains(self, name, kind, out, sources, plans) -> None:
+        resampled = any(p.resample_to or p.points_source for p in plans)
+        if kind in _COMPARING and len(sources) > 1 and not resampled:
+            out["match"] = {"support": "own"}
+            self.warnings.append(
+                f"plots.{name}: v1 averaged each source over its own space; translated "
+                "as match: {support: own}, a non-co-sampled comparison."
+            )
         if not plans:
             return
         where = [w for p in plans for w in p.where]

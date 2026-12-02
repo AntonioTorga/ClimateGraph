@@ -125,6 +125,17 @@ class TestTranslation:
         # v1 never co-sampled, so the translation says so.
         assert per_station["match"] == {"radius": 10000, "cosample": False}
 
+    def test_comparing_without_a_domain_is_not_cosampled(self):
+        v1 = yaml.safe_load(yaml.safe_dump(V1))
+        v1["plots"]["libre"] = {
+            "type": "timeseries",
+            "data": ["DMC", "WRF"],
+            "vars": {"Temperatura": "degC"},
+        }
+        result = run(v1)
+        assert plot_of(result, "libre")["match"] == {"support": "own"}
+        assert any("plots.libre: v1 averaged" in w for w in result.warnings)
+
     def test_plot_fields(self):
         ts = plot_of(run(), "ts")
         assert ts["when"] == "1/1/2019 - 1/2/2019"

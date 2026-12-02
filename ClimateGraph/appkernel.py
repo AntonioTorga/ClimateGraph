@@ -277,6 +277,71 @@ class AppKernel:
 
         self.data, self.plots, self.domains = None, None, None
 
+    def run_v2(
+        self,
+        control_path: Path,
+        debug_override: bool = False,
+        verbose_override: bool = False,
+    ):
+        """Run a v2 control file: plan, execute once, draw every figure.
+
+        Reports like ``run``: the plan before reading, then per plot the
+        figures written and how long they took. The steps run before any plot
+        draws, so the first plot no longer carries the whole read.
+
+        Parameters
+        ----------
+        control_path : Path
+            The v2 control file.
+        debug_override, verbose_override : bool, optional
+            CLI flags, ORed with ``environment.log``.
+        """
+        from ClimateGraph.config import load_config
+        from ClimateGraph.plot.render import render
+        from ClimateGraph.products import assemble, build, describe, execute
+
+        self.debug, self.verbose = debug_override, verbose_override
+        self._configure_logging()
+
+        cfg = load_config(control_path)
+        environment = cfg.environment
+        self.workers = environment.workers
+        self.output_path = environment.output
+        self.debug = debug_override or environment.log == "debug"
+        self.verbose = verbose_override or environment.log == "verbose"
+        self._configure_logging()
+        if environment.log == "quiet" and not (self.debug or self.verbose):
+            logging.getLogger("ClimateGraph").setLevel(logging.WARNING)
+
+        plan = build(cfg)
+        log.info("Run summary")
+        for line in describe(plan):
+            log.info("  %s", line.strip())
+
+        started = time.perf_counter()
+        with self._dask_client():
+            figures = assemble(plan, execute(plan))
+            log.info("Data ready in %s", _elapsed(time.perf_counter() - started))
+            by_plot = {
+                name: [f for f in figures if f.plot == name] for name in cfg.plots
+            }
+            for index, (name, own) in enumerate(by_plot.items(), start=1):
+                log.info(_bold("[%d/%d] %s"), index, len(by_plot), name)
+                drawn = time.perf_counter()
+                for figure in own:
+                    render(figure, cfg)
+                log.info(
+                    "      %d figures in %s",
+                    len(own),
+                    _elapsed(time.perf_counter() - drawn),
+                )
+        log.info(
+            _bold("Done: %d figures in %s -> %s"),
+            len(figures),
+            _elapsed(time.perf_counter() - started),
+            environment.output,
+        )
+
     @contextmanager
     def _dask_client(self):
         """Yield a dask client, or ``None`` when no cluster was requested.

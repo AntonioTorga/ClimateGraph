@@ -260,7 +260,7 @@ class ContourFillConfig(SubplotConfig):
 
     required_coords: ClassVar[frozenset[str]] = frozenset({"x", "y"})
     type: Literal["contourf", "contour_fill", "contourfill"]
-    levels: int = 10
+    levels: int | list[float] = 10
     cmap: str = "viridis"
 
 
@@ -279,15 +279,36 @@ class ContourFill(Primitive):
     def render(self, ax, data, *, x, y, label):
         """Draw filled contours over two coordinates."""
         cfg = self.subplot_config
+        style = dict(self.style)
+        norm = style.pop("norm", None)
+        if norm is None:
+            return data.plot.contourf(
+                x=x,
+                y=y,
+                ax=ax,
+                levels=cfg.levels,
+                cmap=cfg.cmap,
+                add_colorbar=False,
+                add_labels=False,
+                **style,
+            )
+        levels = cfg.levels
+        if isinstance(levels, int):
+            levels = mpl.ticker.MaxNLocator(levels + 1, min_n_ticks=1).tick_values(
+                float(data.min()), float(data.max())
+            )
+        levels = np.asarray(levels, dtype=float)
+        # Each band takes the shared norm's colour at its midpoint, as matplotlib does.
+        colors = mpl.colormaps[cfg.cmap](norm(0.5 * (levels[:-1] + levels[1:])))
         return data.plot.contourf(
             x=x,
             y=y,
             ax=ax,
-            levels=cfg.levels,
-            cmap=cfg.cmap,
+            levels=list(levels),
+            colors=[tuple(c) for c in colors],
             add_colorbar=False,
             add_labels=False,
-            **self.style,
+            **style,
         )
 
 

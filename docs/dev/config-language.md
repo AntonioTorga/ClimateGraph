@@ -411,6 +411,9 @@ Radio (hoy `radius_of_influence`), método (`nearest` o `gaussian`, y promedio p
 área para grilla fina → gruesa), tolerancia temporal Δt (para Obs), `onto`, y
 `cosample: false` para desactivar el co-muestreo. El radio por defecto sale del
 tamaño de celda de la grilla, así que casi nunca hay que escribirlo.
+`support: own` es la comparación no co-muestreada: no hay soporte común, cada
+fuente se promedia sobre sus propios lugares (lo que v1 hacía sin dominio), la
+figura lo dice abajo a la izquierda, y no admite `onto`.
 
 **`per` → `products/slots.py`.**
 Una figura por cada valor de cada eje: `site`, `var`, `where`, `when`. Hoy el
@@ -481,7 +484,8 @@ lectura lazy: lo que hoy son `RegularGrid` y `PointSurface`, más `Obs`.
   que existan las columnas de las planillas, que cada estación pedida exista, y
   cuenta las figuras.
 - **`ClimateGraph migrate`** escribe `match.radius` explícito donde v1 usaba su
-  default de 50 km (en v2 el default sale del tamaño de celda), reescribe las
+  default de 50 km (en v2 el default sale del tamaño de celda), escribe
+  `match: {support: own}` con aviso donde v1 comparaba sin dominio, reescribe las
   rutas relativas para que apunten a lo mismo desde el archivo nuevo, descarta
   con aviso lo que v1 ignoraba, sube a `plots.defaults` y a
   `environment.figure` lo que todos los gráficos comparten, y falla listando lo

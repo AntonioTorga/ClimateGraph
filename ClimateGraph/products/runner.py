@@ -207,7 +207,7 @@ def _reduced(da: xr.DataArray, need: LayerNeed) -> xr.DataArray:
     attrs = dict(da.attrs)
     if need.reduce:
         da = dim_reduction(da, need.reduce, name=str(da.name))
-    if not need.decoration:
+    if need.reduce_rest:
         keep = set()
         for coord in (need.x, need.y):
             if coord is None:

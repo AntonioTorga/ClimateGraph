@@ -66,14 +66,14 @@ def run(
         Per-stage detail on stdout, keeping warnings and errors on stderr.
         ORed with the control file the same way. Implied by ``--debug``.
     """
-    if is_v2(load_raw(control_file)):
-        typer.echo(
-            f"{control_file}: v2 control files do not run yet. "
-            "`ClimateGraph check` validates one.",
-            err=True,
-        )
-        raise typer.Exit(1)
     appK = AppKernel()
+    if is_v2(load_raw(control_file)):
+        try:
+            appK.run_v2(control_file, debug_override=debug, verbose_override=verbose)
+        except ConfigError as err:
+            typer.echo(f"{control_file}:\n{err}", err=True)
+            raise typer.Exit(1) from None
+        return
     appK.run(control_file, debug_override=debug, verbose_override=verbose)
 
 

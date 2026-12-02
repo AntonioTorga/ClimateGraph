@@ -197,8 +197,20 @@ Hoy esto está escondido en el dominio (`resample_to`). En v2 la comparación es
 una pieza aparte, `Comparison` en `ops/compare.py`, que elige el soporte y arma
 los operadores.
 
-*Hoy: existe (Etapa 4), en `ops/compare.py`. Con dos redes, una estación que
-las dos llaman igual pasa a `Pudahuel (SINCA)` y `Pudahuel (DMC)`.*
+**La comparación no co-muestreada.** `match: {support: own}` se salta el
+soporte común: cada fuente se queda en sus propios lugares y se promedia entera.
+Con WRF y DMC, la curva de DMC es el promedio de sus estaciones y la de WRF el
+de toda la grilla. Es lo que v1 hacía cuando un gráfico comparaba sin dominio,
+y compara cosas distintas: si las estaciones están al noroeste del centro de la
+grilla, la diferencia entre las curvas incluye esa distancia y no solo el error
+del modelo. Por eso es un override explícito, la figura lleva abajo a la
+izquierda *"not co-sampled: each source over its own space"*, y no admite
+`onto` (no hay soporte que nombrar). `migrate` lo escribe, con aviso, en los
+gráficos v1 que comparaban sin `resample_to`.
+
+*Hoy: existe (Etapa 4), en `ops/compare.py`; `support: own` desde la Etapa 6.
+Con dos redes, una estación que las dos llaman igual pasa a `Pudahuel (SINCA)`
+y `Pudahuel (DMC)`.*
 
 ---
 
@@ -382,12 +394,59 @@ qué leerá cada fuente y qué pasos se comparten.
 
 *Hoy: existe (Etapa 5). Las capas calzan con lo que v1 calculaba en sus loops
 (un test lo compara sobre los datos de prueba). Dos meses del ejemplo de WRF
-contra DMC corren en ~47 s sin workers; conectar `workers` y dibujar llegan en
-la Etapa 6.*
+contra DMC corren en ~47 s sin workers. Desde la Etapa 6, `environment.workers`
+levanta el cluster de dask igual que en v1.*
 
 ---
 
-## 11. Dónde vive cada cosa en el código
+## 11. Dibujar: un motor para todos los gráficos
+
+`ClimateGraph run v2.yaml` hace tres cosas, en orden: arma el plan, lo ejecuta
+una vez, y dibuja cada figura (`plot/render.py`). El dibujo recibe la figura
+con sus capas ya listas y no procesa nada: no lee, no convierte unidades, no
+remuestrea.
+
+**Los tipos con nombre son presets.** Todo se dibuja con las primitivas de
+`custom` (`series`, `contourf`, `points`, …): un `timeseries` es una `series`
+por fuente, un `spatial-map` es un `contourf` o unos `points`, y un
+`spatial-overlay` es los dos sobre una misma escala de color. Cada preset
+conserva el aspecto que tenía en v1. `scatter` (con su línea 1:1) y
+`timecycle` (promedio por hora, día o mes, con la banda de dispersión de la
+primera fuente) llevan además un poco de dibujo propio.
+
+**v1 y v2 comparten el motor.** Las primitivas y decoraciones de `custom` y
+lo común de los ejes (`plot/axes.py`: grilla, ticks, tamaños de figura) son
+los mismos para los dos caminos. Cuando la Etapa 8 borre v1, el dibujo se queda.
+
+**`style:` es lo único que llega directo a matplotlib.** `figsize`, `dpi`,
+`linewidth`, … van ahí; lo demás es del esquema y se valida.
+
+**Títulos y nombres de archivo siguen la misma regla.** Cada eje que separa
+figuras (`site`, `var`, `when`, `where`) y que el título no nombra se agrega al
+final con " — ". Así, un `per: site` nunca repite título:
+`Timeseries comparison of Temperatura — Quinta Normal`. El nombre de archivo
+es el de v1, sin los trozos vacíos (`ts-PM25-…`, no `ts--PM25-…`).
+
+**Arreglos de paso.** Los ticks de `timecycle` caen donde se dibujan los puntos
+(v1 los ponía en 0…n−1, así que los meses quedaban corridos en uno), y
+`xlabel`, `ylabel` y `colorbar_label` funcionan en todos los tipos.
+
+**Diferencias con v1, a propósito:**
+
+- Las fechas del eje x usan el formato conciso de matplotlib (`Jun`, `02`,
+  `03`…, con el año a un lado), así que las etiquetas no se pisan.
+- Un `where` deja fuera las estaciones de afuera (sección 5). En un
+  `spatial-overlay` con polígono, v1 dibujaba todas las estaciones como
+  círculos vacíos y encuadraba la figura sobre ellas; v2 encuadra solo las de
+  adentro.
+
+*Hoy: existe (Etapa 6). Los 12 ejemplos de la documentación y
+`test-definition`, traducidos con `migrate`, escriben los mismos archivos que
+v1, y las figuras coinciden salvo por las dos diferencias de arriba.*
+
+---
+
+## 12. Dónde vive cada cosa en el código
 
 | idea | código | estado |
 |---|---|---|
@@ -398,9 +457,10 @@ la Etapa 6.*
 | `compare` + `match`, operadores | `ops/` (`Comparison`, `sample_at`, `aggregate_time`, …) | Etapa 4, existe |
 | `per`, planner | `products/` | Etapa 5, existe |
 | caché en disco | `products/` | Etapa 7 |
-| dibujar | `plot/`, sin procesamiento | Etapa 6 |
+| dibujar | `plot/render.py` sobre las primitivas de `custom` | Etapa 6, existe |
 
 El motor viejo sigue corriendo las configs v1 hasta la Etapa 8, que lo borra.
-`ClimateGraph migrate` traduce una config v1 a v2, y `ClimateGraph check`
-valida una config v2 y cuenta sus figuras sin leer datos; con `--plan`, además
-muestra el plan.
+`ClimateGraph run` corre las dos: mira si el archivo empieza por `environment:`
+(v2) o por `analysis:` (v1). `ClimateGraph migrate` traduce una config v1 a v2,
+y `ClimateGraph check` valida una config v2 y cuenta sus figuras sin leer
+datos; con `--plan`, además muestra el plan.

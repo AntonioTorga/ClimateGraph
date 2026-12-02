@@ -158,10 +158,17 @@ class TestMigrate:
         assert "not overwriting" in result.output
 
 
-def test_run_refuses_a_v2_file(tmp_path):
+def test_run_draws_a_v2_file(tmp_path):
     result = runner.invoke(app, ["run", str(write_v2(tmp_path))])
+    assert result.exit_code == 0, result.output
+    assert len(list((tmp_path / "out" / "mapa").glob("*.jpg"))) == 2
+
+
+def test_run_reports_an_invalid_v2_file(tmp_path):
+    path = write_v2(tmp_path, **{"source: MODEL": "data: MODEL"})
+    result = runner.invoke(app, ["run", str(path)])
     assert result.exit_code == 1
-    assert "do not run yet" in result.output
+    assert "plots.mapa.data: Extra inputs are not permitted" in result.output
 
 
 def test_check_prints_the_plan(tmp_path):
