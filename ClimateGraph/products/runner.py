@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass, field
+from types import SimpleNamespace
+from typing import TYPE_CHECKING
 
 import numpy as np
 import xarray as xr
@@ -17,6 +19,9 @@ from ClimateGraph.utils.dataset_utils import dim_reduction, rest_reduction
 
 from .build import FigureRecipe, Plan
 from .needs import LayerNeed
+
+if TYPE_CHECKING:
+    from .cache import Cache
 
 log = logging.getLogger(__name__)
 
@@ -49,30 +54,116 @@ class FigureData:
     layers: list[LayerData] = field(default_factory=list)
 
 
-def execute(plan: Plan) -> dict[str, object]:
-    """Run every step once, in order; returns the results the figures read.
+def execute(
+    plan: Plan,
+    cache: Cache | None = None,
+    *,
+    force: bool = False,
+    only_cache: bool = False,
+) -> dict[str, object]:
+    """Run the steps the figures need, once, in order; returns the results they read.
+
+    With a cache, a step whose saved result is still valid is loaded instead
+    of run, and the steps before it are not needed at all; every step that
+    runs and can be saved is saved. ``force`` runs everything and saves it
+    again; ``only_cache`` refuses to read any source.
 
     A result of stations or rows is small, so it is loaded into memory as soon
     as it exists: the steps and figures after it reuse it instead of reading
     the sources again through a lazy chain. Grids stay lazy. Intermediate
     results are released once nothing else needs them.
+
+    Raises
+    ------
+    CacheMiss
+        With ``only_cache``, when a needed step is not in the cache.
     """
     graph = plan.graph
-    leaves = {key for recipe in plan.figures for key in recipe.leaves.values()}
-    remaining = graph.consumers()
+    targets = _targets(plan)
+    needed, cached = _needed(plan, targets, None if force else cache)
+    if cache is not None:
+        cache.report()
+    if only_cache and any(graph.nodes[k].op == "ingest" for k in needed):
+        from .cache import CacheMiss
+
+        missing = [
+            cache.name(k)
+            for k in needed
+            if cache is not None and cache.cacheable(k) and k not in cached
+        ]
+        raise CacheMiss(missing, cache.root if cache is not None else None)
+    remaining = dict.fromkeys(needed, 0)
+    for key in needed - cached:
+        for k in graph.nodes[key].inputs:
+            remaining[k] += 1
     results: dict[str, object] = {}
+    saved = 0
     for key, node in graph.nodes.items():
-        inputs = [results[k] for k in node.inputs]
-        results[key] = _load_small(_run(plan, node, inputs))
+        if key not in needed:
+            continue
+        if key in cached:
+            results[key] = cache.load(key)
+            continue
+        results[key] = _load_small(_run(plan, node, [results[k] for k in node.inputs]))
+        if cache is not None and cache.cacheable(key):
+            cache.save(key, results[key])
+            saved += 1
         for k in node.inputs:
             remaining[k] -= 1
-            if remaining[k] == 0 and k not in leaves:
+            if remaining[k] == 0 and k not in targets:
                 del results[k]
-    return {k: v for k, v in results.items() if k in leaves}
+    if cache is not None:
+        log.info(
+            "Cache %s: %d step(s) loaded, %d computed and saved.",
+            cache.root,
+            len(cached),
+            saved,
+        )
+    return {k: v for k, v in results.items() if k in targets}
+
+
+def _targets(plan: Plan) -> set[str]:
+    """The steps whose results the figures read: reduced grid layers, and every other leaf."""
+    targets: set[str] = set()
+    for recipe in plan.figures:
+        targets |= set(recipe.reduced.values())
+        for index, need in enumerate(recipe.needs):
+            period = need.when if need.when is not None else recipe.slot["when"]
+            for role, (source, _) in need.roles.items():
+                if (index, role) not in recipe.reduced:
+                    targets.add(recipe.leaves[(source, period)])
+        # Station leaves also tell which stations the figure opens.
+        targets |= {
+            key
+            for key in recipe.leaves.values()
+            if plan.graph.nodes[key].kind not in ("grid", "layer")
+        }
+    return targets
+
+
+def _needed(
+    plan: Plan, targets: set[str], cache: Cache | None
+) -> tuple[set[str], set[str]]:
+    """The steps to load or run, and which of them load from the cache."""
+    needed: set[str] = set()
+    cached: set[str] = set()
+    stack = list(targets)
+    while stack:
+        key = stack.pop()
+        if key in needed:
+            continue
+        needed.add(key)
+        if cache is not None and cache.cacheable(key) and cache.valid(key):
+            cached.add(key)
+            continue
+        stack.extend(plan.graph.nodes[key].inputs)
+    return needed, cached
 
 
 def _load_small(result):
-    """Load stations and rows into memory; leave grids lazy."""
+    """Load stations, rows and reduced layers into memory; leave grids lazy."""
+    if isinstance(result, xr.DataArray):
+        return result.load()
     forms = result.values() if isinstance(result, dict) else [result]
     for form in forms:
         if isinstance(form, Form) and form.kind != "grid":
@@ -121,6 +212,15 @@ def _run(plan: Plan, node, inputs):
         return inputs[0][p["source"]]
     if node.op == "aggregate":
         return aggregate_time(inputs[0], p["timestep"], p["methods"])
+    if node.op == "reduce":
+        layer = SimpleNamespace(
+            reduce=p["reduce"],
+            reduce_rest=p["rest"],
+            x=p["x"],
+            y=p["y"],
+            unit=p["unit"],
+        )
+        return _reduced(inputs[0].ds[p["var"]], layer)
     raise ValueError(f"unknown step {node.op!r}")
 
 
@@ -137,8 +237,8 @@ def assemble(plan: Plan, results: dict[str, object]) -> list[FigureData]:
                 slot["network"], slot["site"] = site
             layers = [
                 layer
-                for need in recipe.needs
-                if (layer := _layer(recipe, need, results, site)) is not None
+                for index, need in enumerate(recipe.needs)
+                if (layer := _layer(recipe, index, need, results, site)) is not None
             ]
             if not layers or all(
                 layer.empty for layer in layers if not layer.need.decoration
@@ -177,11 +277,17 @@ def _sites(recipe: FigureRecipe, results) -> list[tuple[str, str]]:
     return list(seen)
 
 
-def _layer(recipe: FigureRecipe, need: LayerNeed, results, site) -> LayerData | None:
+def _layer(
+    recipe: FigureRecipe, index: int, need: LayerNeed, results, site
+) -> LayerData | None:
     """One layer's arrays, or None when a source of it has no such station."""
     period = need.when if need.when is not None else recipe.slot["when"]
     data = {}
     for role, (source, var) in need.roles.items():
+        reduced = recipe.reduced.get((index, role))
+        if reduced is not None:
+            data[role] = results[reduced]
+            continue
         form = results[recipe.leaves[(source, period)]]
         da = form.ds[var]
         if site is not None and "site" in da.dims:

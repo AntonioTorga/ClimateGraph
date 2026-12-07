@@ -14,6 +14,7 @@ from ClimateGraph.config import ConfigError, is_v2, load_config, load_raw
 from ClimateGraph.config.check import check_files, figure_count
 from ClimateGraph.config.migrate import MigrationError, migrate_file
 from ClimateGraph.products import build, describe
+from ClimateGraph.products.cache import Cache, CacheMiss
 
 app = typer.Typer(
     name="ClimateGraph",
@@ -21,36 +22,76 @@ app = typer.Typer(
     pretty_exceptions_enable=False,
 )
 
+ControlFile = Annotated[
+    Path,
+    typer.Argument(
+        exists=True,
+        dir_okay=False,
+        file_okay=True,
+        resolve_path=True,
+        help="File configuring the analysis run.",
+    ),
+]
+Debug = Annotated[
+    bool,
+    typer.Option(
+        "--debug",
+        help="Force DEBUG-level logging, all of it on stdout. ORed with the control file's debug setting.",
+    ),
+]
+Verbose = Annotated[
+    bool,
+    typer.Option(
+        "--verbose",
+        "-v",
+        help="Per-stage detail on stdout, warnings and errors on stderr. ORed with the control file's verbose setting.",
+    ),
+]
+Force = Annotated[
+    bool,
+    typer.Option(
+        "--force",
+        help="v2 only: compute every step again, ignoring and rewriting the cache.",
+    ),
+]
+
+
+def _run_v2(control_file: Path, mode: str, debug: bool, verbose: bool, force: bool):
+    """Run a v2 file in one mode, turning a bad file or a missing cache into a message."""
+    try:
+        AppKernel().run_v2(
+            control_file,
+            debug_override=debug,
+            verbose_override=verbose,
+            mode=mode,
+            force=force,
+        )
+    except (ConfigError, CacheMiss) as err:
+        typer.echo(f"{control_file}:\n{err}", err=True)
+        raise typer.Exit(1) from None
+
+
+def _require_v2(control_file: Path, command: str) -> None:
+    if not is_v2(load_raw(control_file)):
+        typer.echo(
+            f"{control_file}: `{command}` takes a v2 control file; "
+            "translate this one with `ClimateGraph migrate`.",
+            err=True,
+        )
+        raise typer.Exit(1)
+
 
 @app.command()
 def run(
-    control_file: Annotated[
-        Path,
-        typer.Argument(
-            exists=True,
-            dir_okay=False,
-            file_okay=True,
-            resolve_path=True,
-            help="File configuring the analysis run.",
-        ),
-    ],
-    debug: Annotated[
-        bool,
-        typer.Option(
-            "--debug",
-            help="Force DEBUG-level logging, all of it on stdout. ORed with the control file's debug setting.",
-        ),
-    ] = False,
-    verbose: Annotated[
-        bool,
-        typer.Option(
-            "--verbose",
-            "-v",
-            help="Per-stage detail on stdout, warnings and errors on stderr. ORed with the control file's verbose setting.",
-        ),
-    ] = False,
+    control_file: ControlFile,
+    debug: Debug = False,
+    verbose: Verbose = False,
+    force: Force = False,
 ):
     """Run the ClimateGraph routine with a control file.
+
+    A v2 file computes what the cache lacks, saves it, and draws every
+    figure; a v1 file runs the old engine.
 
     Parameters
     ----------
@@ -65,16 +106,38 @@ def run(
     verbose : bool, optional
         Per-stage detail on stdout, keeping warnings and errors on stderr.
         ORed with the control file the same way. Implied by ``--debug``.
+    force : bool, optional
+        v2 only: compute every step again, ignoring and rewriting the cache.
     """
-    appK = AppKernel()
     if is_v2(load_raw(control_file)):
-        try:
-            appK.run_v2(control_file, debug_override=debug, verbose_override=verbose)
-        except ConfigError as err:
-            typer.echo(f"{control_file}:\n{err}", err=True)
-            raise typer.Exit(1) from None
+        _run_v2(control_file, "run", debug, verbose, force)
         return
-    appK.run(control_file, debug_override=debug, verbose_override=verbose)
+    if force:
+        typer.echo("--force applies to v2 files only; ignored.", err=True)
+    AppKernel().run(control_file, debug_override=debug, verbose_override=verbose)
+
+
+@app.command()
+def process(
+    control_file: ControlFile,
+    debug: Debug = False,
+    verbose: Verbose = False,
+    force: Force = False,
+):
+    """Compute and save every step a v2 file needs, without drawing."""
+    _require_v2(control_file, "process")
+    _run_v2(control_file, "process", debug, verbose, force)
+
+
+@app.command()
+def graph(
+    control_file: ControlFile,
+    debug: Debug = False,
+    verbose: Verbose = False,
+):
+    """Draw a v2 file's figures from the cache alone; reads no source."""
+    _require_v2(control_file, "graph")
+    _run_v2(control_file, "graph", debug, verbose, False)
 
 
 @app.command()
@@ -119,7 +182,8 @@ def check(
     if any(issue.level == "error" for issue in issues):
         raise typer.Exit(1)
     if plan:
-        for line in describe(build(cfg)):
+        built = build(cfg)
+        for line in describe(built, Cache.of(built)):
             typer.echo(line)
 
 

@@ -11,7 +11,7 @@ dispatched today; analysis jobs are the intended next one.
 import logging
 import sys
 import time
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from pathlib import Path
 
 from ClimateGraph.utils.parser import Parser
@@ -282,6 +282,8 @@ class AppKernel:
         control_path: Path,
         debug_override: bool = False,
         verbose_override: bool = False,
+        mode: str = "run",
+        force: bool = False,
     ):
         """Run a v2 control file: plan, execute once, draw every figure.
 
@@ -295,10 +297,22 @@ class AppKernel:
             The v2 control file.
         debug_override, verbose_override : bool, optional
             CLI flags, ORed with ``environment.log``.
+        mode : str, optional
+            ``run`` computes what the cache lacks and draws; ``process`` only
+            computes and saves; ``graph`` draws from the cache alone and never
+            reads a source.
+        force : bool, optional
+            Compute every step again, ignoring and rewriting the cache.
+
+        Raises
+        ------
+        CacheMiss
+            In ``graph`` mode, when a step the figures need is not saved.
         """
         from ClimateGraph.config import load_config
         from ClimateGraph.plot.render import render
         from ClimateGraph.products import assemble, build, describe, execute
+        from ClimateGraph.products.cache import Cache, CacheMiss
 
         self.debug, self.verbose = debug_override, verbose_override
         self._configure_logging()
@@ -314,14 +328,32 @@ class AppKernel:
             logging.getLogger("ClimateGraph").setLevel(logging.WARNING)
 
         plan = build(cfg)
+        cache = Cache.of(plan)
+        if cache is None and mode == "graph":
+            raise CacheMiss([], None)
+        if cache is None and mode == "process":
+            log.warning(
+                "environment.cache is false: process computes and saves nothing."
+            )
         log.info("Run summary")
         for line in describe(plan):
             log.info("  %s", line.strip())
 
         started = time.perf_counter()
-        with self._dask_client():
-            figures = assemble(plan, execute(plan))
+        # graph mode reads no source and starts no cluster.
+        cluster = nullcontext() if mode == "graph" else self._dask_client()
+        with cluster:
+            results = execute(plan, cache, force=force, only_cache=mode == "graph")
             log.info("Data ready in %s", _elapsed(time.perf_counter() - started))
+            if mode == "process":
+                log.info(
+                    _bold("Done: %d step(s) ready in %s -> %s"),
+                    len(results),
+                    _elapsed(time.perf_counter() - started),
+                    cache.root if cache is not None else "nowhere",
+                )
+                return
+            figures = assemble(plan, results)
             by_plot = {
                 name: [f for f in figures if f.plot == name] for name in cfg.plots
             }

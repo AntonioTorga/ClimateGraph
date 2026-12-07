@@ -232,6 +232,7 @@ environment:                # dónde y cómo corre
   output: ./figuras         # relativo al archivo de config
   log: info                 # quiet | info | verbose | debug
   workers: 8
+  cache: ./guardado         # opcional: por defecto <output>/cache; false la apaga
   figure: {format: png, dpi: 200}
 
 variables:                  # qué significa cada variable
@@ -491,6 +492,12 @@ lectura lazy: lo que hoy son `RegularGrid` y `PointSurface`, más `Obs`.
   `environment.figure` lo que todos los gráficos comparten, y falla listando lo
   que v2 no puede decir (el shapefile de v1, un mapa sobre la geometría de otra
   fuente).
+- **La caché** (`environment.cache`) guarda cada paso chico (lo de estaciones o
+  filas, y las capas de grilla ya reducidas), nunca una grilla con tiempo. Por
+  defecto va en `<output>/cache`; una ruta la cambia, relativa al archivo como
+  `output`, y `cache: false` la apaga. Tres verbos la usan: `run` calcula lo que
+  falta y dibuja, `process` solo calcula y guarda, `graph` solo dibuja desde la
+  caché y nunca lee una fuente. `--force` recalcula todo.
 
 ---
 

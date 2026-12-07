@@ -4,14 +4,17 @@ from types import SimpleNamespace
 
 import matplotlib.pyplot as plt
 import numpy as np
+import pandas as pd
 import pytest
+import yaml
 
 from ClimateGraph.appkernel import AppKernel
+from ClimateGraph.config import load_config
 from ClimateGraph.plot.render import NOT_COSAMPLED, render
 from ClimateGraph.products import build, run
 from ClimateGraph.utils.plot_utils import slugify
 
-from .conftest import STATIONS
+from .conftest import STATIONS, field
 from .test_planner import MONTHLY_AND_YEARLY
 
 
@@ -114,6 +117,95 @@ def test_labels_come_from_the_plot(project, kept):
             }
         )
     )
-    series, field = kept
+    series, mapa = kept
     assert (series.axes[0].get_xlabel(), series.axes[0].get_ylabel()) == ("Fecha", "T")
-    assert field.axes[-1].get_ylabel() == "T del modelo"
+    assert mapa.axes[-1].get_ylabel() == "T del modelo"
+
+
+SINCA = {1: ("Pudahuel", -33.39, -70.79), 2: ("Las Condes", -33.40, -70.55)}
+ONE_MONTH = {
+    "type": "timeseries",
+    "per": ["site"],
+    "when": "2018-01",
+    "timestep": "day",
+    "vars": ["Temperatura"],
+}
+
+
+def with_more_sources(project, tmp_path, plots: dict):
+    """The project plus a second network, SINCA, and the model's second level, ALTO."""
+    project(MONTHLY_AND_YEARLY)
+    (tmp_path / "sinca").mkdir()
+    pd.DataFrame(
+        {
+            "station": list(SINCA),
+            "nombre": [v[0] for v in SINCA.values()],
+            "latitud": [v[1] for v in SINCA.values()],
+            "longitud": [v[2] for v in SINCA.values()],
+        }
+    ).to_csv(tmp_path / "sinca" / "stations.csv", index=False)
+    time = pd.date_range("2018-01-01", "2018-03-31 23:00", freq="h")
+    for code, (_, lat, lon) in SINCA.items():
+        # One degree warmer than the field, so its line is told from DMC's.
+        values = field(time, np.full(len(time), lat), np.full(len(time), lon)) + 1
+        pd.DataFrame({"timestamp": time, "temperatura": values}).to_csv(
+            tmp_path / "sinca" / f"{code}.csv", index=False
+        )
+    path = tmp_path / "config.yaml"
+    config = yaml.safe_load(path.read_text())
+    config["sources"]["SINCA"] = {
+        "reader": "station-per-file",
+        "path": "sinca/{site}.csv",
+        "sites": {"table": "sinca/stations.csv", "key": "station", "id": "nombre"},
+        "vars": {"Temperatura": "temperatura [degC]"},
+    }
+    config["sources"]["ALTO"] = {
+        "reader": "defaultgrid",
+        "path": "model/model_{year}.nc",
+        "reduce": {"z": {"isel": 1}},
+        "vars": {"Temperatura": "t [K]"},
+    }
+    config["plots"] = plots
+    path.write_text(yaml.safe_dump(config, sort_keys=False))
+    return load_config(path)
+
+
+def test_several_models_against_one_network(project, tmp_path, kept):
+    cfg = with_more_sources(
+        project,
+        tmp_path,
+        {"modelos": {**ONE_MONTH, "compare": ["DMC", "MODEL", "ALTO"]}},
+    )
+    figures = run(build(cfg))
+    assert len(figures) == len(STATIONS)
+    for figure in figures:
+        assert [layer.need.label for layer in figure.layers] == ["DMC", "MODEL", "ALTO"]
+        _, surface, above = (layer.data["value"] for layer in figure.layers)
+        # Both grids are sampled at the station: the level above is 6.5 degC colder.
+        np.testing.assert_allclose(surface - above, 6.5, atol=1e-3)
+        render(figure, cfg)
+    legend = kept[0].axes[0].get_legend()
+    assert [t.get_text() for t in legend.get_texts()] == ["DMC", "MODEL", "ALTO"]
+
+
+def test_two_networks_open_a_figure_per_network_and_station(project, tmp_path, kept):
+    cfg = with_more_sources(
+        project,
+        tmp_path,
+        {"redes": {**ONE_MONTH, "compare": ["DMC", "SINCA", "MODEL"]}},
+    )
+    figures = run(build(cfg))
+    assert sorted((f.slot["network"], f.slot["site"]) for f in figures) == [
+        ("DMC", "Cerrillos"),
+        ("DMC", "Pudahuel (DMC)"),
+        ("DMC", "Quinta Normal"),
+        ("SINCA", "Las Condes"),
+        ("SINCA", "Pudahuel (SINCA)"),
+    ]
+    las_condes = next(f for f in figures if f.slot["site"] == "Las Condes")
+    # Only the network that owns the station draws, with the model sampled there.
+    assert [layer.need.label for layer in las_condes.layers] == ["SINCA", "MODEL"]
+    station, model = (layer.data["value"] for layer in las_condes.layers)
+    np.testing.assert_allclose(station - model, 1, atol=0.4)
+    render(las_condes, cfg)
+    assert kept[0]._suptitle.get_text().endswith("— Las Condes")

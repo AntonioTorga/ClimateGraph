@@ -103,31 +103,7 @@ class Source:
         windows = [
             (a - self.time_offset, b - self.time_offset) for a, b in windows_of(when)
         ]
-        paths = (
-            [self.config.path]
-            if isinstance(self.config.path, str)
-            else list(self.config.path)
-        )
-        # Without stations asked for, {site} means every station of the table,
-        # not `*`, which would also match the table when it sits beside the data.
-        asked = sites is not None
-        if sites is None and self.stations is not None:
-            sites = list(self.stations.keys)
-        missing: set[str] = set()
-        found: list[str] = []
-        templated = False
-        for path in paths:
-            fields = path_fields(path)
-            if not fields:
-                found.extend(sorted(glob.glob(path)))
-                continue
-            templated = True
-            for pattern, label in self._expand(path, fields, windows, sites, asked):
-                matched = sorted(glob.glob(pattern))
-                if not matched and label:
-                    missing.add(label)
-                found.extend(matched)
-        files = list(dict.fromkeys(found))
+        files, missing, templated = self._globbed(windows, sites)
 
         if windows and files and self.reader is not None:
             spans = self.reader.file_time_spans([Path(f) for f in files])
@@ -154,6 +130,60 @@ class Source:
                 f"source {self.name}: no file to read for {when or 'any period'}."
             )
         return [Path(f) for f in files]
+
+    def candidates(
+        self, when: str | list[str] | None = None, sites: list[str] | None = None
+    ) -> list[Path]:
+        """Every file a read of this period and these stations could open, and the station tables.
+
+        The path patterns only: unlike ``files``, no file is opened to tell its
+        time span.
+        """
+        tables = [
+            Path(t)
+            for t in (
+                self.config.sites.table if self.config.sites else None,
+                getattr(self.config.points, "table", self.config.points),
+            )
+            if isinstance(t, (str, Path))
+        ]
+        if self.config.points is not None:
+            return tables
+        windows = [
+            (a - self.time_offset, b - self.time_offset) for a, b in windows_of(when)
+        ]
+        found, _, _ = self._globbed(windows, sites if self._sites_in_path() else None)
+        return [Path(f) for f in found] + tables
+
+    def _globbed(
+        self, windows: list[Window], sites: list[str] | None
+    ) -> tuple[list[str], set[str], bool]:
+        """The files the path patterns match; the periods or stations with none; whether a pattern is templated."""
+        paths = (
+            [self.config.path]
+            if isinstance(self.config.path, str)
+            else list(self.config.path)
+        )
+        # Without stations asked for, {site} means every station of the table,
+        # not `*`, which would also match the table when it sits beside the data.
+        asked = sites is not None
+        if sites is None and self.stations is not None:
+            sites = list(self.stations.keys)
+        missing: set[str] = set()
+        found: list[str] = []
+        templated = False
+        for path in paths:
+            fields = path_fields(path)
+            if not fields:
+                found.extend(sorted(glob.glob(path)))
+                continue
+            templated = True
+            for pattern, label in self._expand(path, fields, windows, sites, asked):
+                matched = sorted(glob.glob(pattern))
+                if not matched and label:
+                    missing.add(label)
+                found.extend(matched)
+        return list(dict.fromkeys(found)), missing, templated
 
     def _expand(self, path, fields, windows, sites, asked: bool = True):
         """Concrete glob patterns for a templated path, each with what it stands for."""

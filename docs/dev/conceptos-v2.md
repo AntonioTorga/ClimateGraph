@@ -1,8 +1,9 @@
 # ClimateGraph v2 por dentro
 
 Documento interno, para entender cómo funciona la arquitectura nueva y por qué
-está hecha así. La sintaxis de la config está en `config-language.md`; aquí
-están las ideas. Cada sección dice qué existe hoy y qué llega después.
+está hecha así. La sintaxis de la config está en `config-language.md`, y el
+recorrido por el código, clase por clase, en `flujo-v2.md`; aquí están las
+ideas. Cada sección dice qué existe hoy y qué llega después.
 
 ---
 
@@ -446,7 +447,66 @@ v1, y las figuras coinciden salvo por las dos diferencias de arriba.*
 
 ---
 
-## 12. Dónde vive cada cosa en el código
+## 12. La caché: no leer dos veces lo mismo
+
+Sin caché, cada corrida vuelve a leer todo: redibujar la década de WRF con otro
+título serían otros 11 minutos de lectura para 5 segundos de dibujo. La caché
+guarda en disco el resultado de cada paso chico, y la siguiente corrida lo
+carga en vez de calcularlo.
+
+**Qué se guarda.** Todo resultado chico: lo de estaciones o filas (selección,
+unidades, comparación, agregación) y las capas de grilla ya reducidas a lo que
+dibujan (un mapa es un campo 2-D, no la década entera). Nunca una grilla con
+tiempo: sería copiar la fuente. Por eso la reducción de una capa de grilla es
+un paso más del grafo, `reduce`.
+
+**Cómo se encuentra.** Cada paso del grafo tiene una llave que sale de la
+config, no de los datos (sección 10). El archivo se llama por lo que guarda,
+comprimido, más cuatro caracteres de la llave:
+
+```
+cmp_DMC+WRF_prueba_2015-2019_3f9a.nc     la comparación
+agg-month_WRF_prueba_2015-2019_b2c1.nc   WRF agregado por mes
+red_WRF_PM25_20210608_77de.nc            un mapa ya reducido
+```
+
+Los cuatro caracteres separan lo que el nombre no dice (radio, método,
+variables). La llave incluye la definición de cada fuente, así que cambiar
+`T2 [K]` por otra variable nativa también invalida.
+
+**Cuándo vale.** Cada archivo lleva su manifiesto: la llave, los pasos que lo
+produjeron, y la lista de archivos que cada fuente podría abrir, con tamaño y
+fecha de modificación. Al correr de nuevo se arma el plan, y por cada paso que
+las figuras necesitan se busca su archivo: vale si la llave calza y la lista de
+archivos de hoy (un glob y un `stat`, sin abrir ninguno) es igual a la
+guardada. Un paso que vale poda todo lo que tiene antes: una fuente solo se lee
+si algún paso que la necesita falta.
+
+**Cuando no vale, dice por qué**, una vez por motivo:
+
+```
+Cache: match.radius: null → 20 km; computing again agg-month_DMC_…, cmp_DMC+MODEL_… .
+Cache: DMC: 1 file(s) changed (e.g. 330020.csv); computing again …
+```
+
+Con otro radio, las estaciones ya preparadas siguen valiendo y solo el modelo
+se vuelve a muestrear.
+
+**Dónde y cómo.** Por defecto en `<output>/cache`; `environment.cache: <ruta>`
+la cambia y `cache: false` la apaga. Los verbos:
+
+- `ClimateGraph run`: carga lo que vale, calcula y guarda lo que falta, dibuja.
+- `ClimateGraph process`: solo calcula y guarda, sin figuras.
+- `ClimateGraph graph`: solo dibuja desde la caché; nunca lee una fuente, y si
+  falta algo lo lista y pide `process`.
+- `--force` (en `run` y `process`): recalcula todo y reescribe.
+- `ClimateGraph check cfg.yaml --plan` marca qué pasos ya están guardados.
+
+*Hoy: existe (Etapa 7). Los archivos viejos no se borran solos.*
+
+---
+
+## 13. Dónde vive cada cosa en el código
 
 | idea | código | estado |
 |---|---|---|
@@ -456,11 +516,12 @@ v1, y las figuras coinciden salvo por las dos diferencias de arriba.*
 | `where` | `selection/` (reemplaza a `domain/`) | Etapa 4, existe |
 | `compare` + `match`, operadores | `ops/` (`Comparison`, `sample_at`, `aggregate_time`, …) | Etapa 4, existe |
 | `per`, planner | `products/` | Etapa 5, existe |
-| caché en disco | `products/` | Etapa 7 |
+| caché en disco | `products/cache.py` | Etapa 7, existe |
 | dibujar | `plot/render.py` sobre las primitivas de `custom` | Etapa 6, existe |
 
 El motor viejo sigue corriendo las configs v1 hasta la Etapa 8, que lo borra.
 `ClimateGraph run` corre las dos: mira si el archivo empieza por `environment:`
-(v2) o por `analysis:` (v1). `ClimateGraph migrate` traduce una config v1 a v2,
-y `ClimateGraph check` valida una config v2 y cuenta sus figuras sin leer
-datos; con `--plan`, además muestra el plan.
+(v2) o por `analysis:` (v1). `process` y `graph` son solo para v2 (sección 12).
+`ClimateGraph migrate` traduce una config v1 a v2, y `ClimateGraph check`
+valida una config v2 y cuenta sus figuras sin leer datos; con `--plan`, además
+muestra el plan y qué pasos ya están en la caché.

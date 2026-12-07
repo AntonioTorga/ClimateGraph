@@ -2,11 +2,16 @@
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 from .build import Plan
 
+if TYPE_CHECKING:
+    from .cache import Cache
 
-def describe(plan: Plan) -> list[str]:
-    """Lines for ``ClimateGraph check --plan``."""
+
+def describe(plan: Plan, cache: Cache | None = None) -> list[str]:
+    """Lines for ``ClimateGraph check --plan``; with a cache, which steps it already holds."""
     graph = plan.graph
     users: dict[str, set[str]] = {}
     for recipe in plan.figures:
@@ -29,15 +34,21 @@ def describe(plan: Plan) -> list[str]:
         source = plan.sources[node.params["source"]]
         stations = f", {sites}" if source.kind == "points" else ""
         lines.append(f"  read {node.params['source']}: {vars_}; {when}{stations}")
-    for node in graph.of("compare"):
+    for node in graph.of("compare") + graph.of("aggregate"):
+        saved = " [cached]" if cache is not None and _held(cache, node.key) else ""
         lines.append(
-            f"  {node.label}: used by {', '.join(sorted(users.get(node.key, [])))}"
+            f"  {node.label}: used by {', '.join(sorted(users.get(node.key, [])))}{saved}"
         )
-    for node in graph.of("aggregate"):
-        lines.append(
-            f"  {node.label}: used by {', '.join(sorted(users.get(node.key, [])))}"
-        )
+    if cache is not None:
+        steps = [k for k in graph.nodes if cache.cacheable(k)]
+        held = sum(_held(cache, k) for k in steps)
+        lines.append(f"Cache {cache.root}: {held} of {len(steps)} step(s) saved")
+        cache.changes.clear()
     return lines
+
+
+def _held(cache: Cache, key: str) -> bool:
+    return cache.cacheable(key) and cache.valid(key)
 
 
 def _mark(graph, key: str, plot: str, users: dict[str, set[str]]) -> None:

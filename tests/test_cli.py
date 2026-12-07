@@ -176,3 +176,36 @@ def test_check_prints_the_plan(tmp_path):
     assert result.exit_code == 0, result.output
     assert "Plan: 1 read(s)" in result.output
     assert "read MODEL: PM25; 1/6/2021 + 2/6/2021" in result.output
+
+
+class TestCache:
+    def test_process_saves_and_graph_draws_from_it(self, tmp_path):
+        path = write_v2(tmp_path)
+        result = runner.invoke(app, ["process", str(path)])
+        assert result.exit_code == 0, result.output
+        assert list((tmp_path / "out" / "cache").glob("red_MODEL_PM25_*.nc"))
+        assert not (tmp_path / "out" / "mapa").exists()
+        result = runner.invoke(app, ["graph", str(path)])
+        assert result.exit_code == 0, result.output
+        assert len(list((tmp_path / "out" / "mapa").glob("*.jpg"))) == 2
+
+    def test_graph_without_a_cache_says_what_is_missing(self, tmp_path):
+        result = runner.invoke(app, ["graph", str(write_v2(tmp_path))])
+        assert result.exit_code == 1
+        assert "run `ClimateGraph process` first" in result.output
+        assert "red_MODEL_PM25_20210601" in result.output
+
+    def test_check_plan_marks_what_is_saved(self, tmp_path):
+        path = write_v2(tmp_path)
+        before = runner.invoke(app, ["check", str(path), "--plan"])
+        assert "0 of 2 step(s) saved" in before.output
+        runner.invoke(app, ["process", str(path)])
+        after = runner.invoke(app, ["check", str(path), "--plan"])
+        assert "2 of 2 step(s) saved" in after.output
+
+    def test_process_takes_only_v2(self, tmp_path):
+        f = tmp_path / "config.yaml"
+        f.write_text(SAMPLE_YAML)
+        result = runner.invoke(app, ["process", str(f)])
+        assert result.exit_code == 1
+        assert "takes a v2 control file" in result.output

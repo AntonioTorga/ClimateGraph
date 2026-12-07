@@ -2,7 +2,7 @@
 
 A key is the operator, its parameters and the keys of its inputs. Two steps
 with the same key are the same step, so work several figures share is done
-once; in Etapa 7 the key also names the step's file in the cache.
+once, and the key also names the step's file in the cache.
 """
 
 from __future__ import annotations
@@ -21,6 +21,8 @@ class Node:
     params: dict = field(compare=False)
     inputs: tuple[str, ...] = ()
     label: str = ""
+    kind: str = field(default="", compare=False)
+    """The form of the result: ``grid``, ``points``, ``obs``, or ``layer`` for an array ready to draw."""
 
 
 class Graph:
@@ -30,7 +32,12 @@ class Graph:
         self.nodes: dict[str, Node] = {}
 
     def add(
-        self, op: str, params: dict, inputs: tuple[str, ...] = (), label: str = ""
+        self,
+        op: str,
+        params: dict,
+        inputs: tuple[str, ...] = (),
+        label: str = "",
+        kind: str = "",
     ) -> str:
         """Add a step, or find the identical one already there; returns its key."""
         text = json.dumps(
@@ -40,12 +47,23 @@ class Graph:
         )
         key = hashlib.sha1(text.encode()).hexdigest()[:12]
         if key not in self.nodes:
-            self.nodes[key] = Node(key, op, params, tuple(inputs), label)
+            self.nodes[key] = Node(key, op, params, tuple(inputs), label, kind)
         return key
 
     def of(self, op: str) -> list[Node]:
         """The nodes of one operator."""
         return [n for n in self.nodes.values() if n.op == op]
+
+    def upstream(self, key: str) -> list[str]:
+        """``key`` and every step it is computed from, in graph order."""
+        seen: set[str] = set()
+        stack = [key]
+        while stack:
+            k = stack.pop()
+            if k not in seen:
+                seen.add(k)
+                stack.extend(self.nodes[k].inputs)
+        return [k for k in self.nodes if k in seen]
 
     def consumers(self) -> dict[str, int]:
         """How many nodes use each node's result."""

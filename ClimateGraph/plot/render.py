@@ -395,7 +395,7 @@ def _draw_map(fig, plot, figure: FigureData) -> None:
         if layer.need.kind == "contourf":
             config = ContourFillConfig(type="contourf", levels=plot.levels, **common)
         else:
-            # An overlay's stations take matplotlib's default size, as in v1.
+            # Without a markersize option, matplotlib's default marker area.
             markersize = getattr(
                 plot, "markersize", mpl.rcParams["lines.markersize"] ** 2
             )
