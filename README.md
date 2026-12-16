@@ -15,43 +15,48 @@ A single control file says what data exists, how to filter it, and what to draw.
 ![Hourly PM2.5 from a station network and a model](https://raw.githubusercontent.com/AntonioTorga/ClimateGraph/main/docs/source/_static/examples/timeseries.png)
 
 ```yaml
-analysis:
-  output_path: "./results"
+environment:
+  output: ./results
 
-data:
+variables:
+  PM25: ug/m**3
+
+sources:
   STATIONS:
-    path: "./data/stations.nc"
-    topology: PointSurface
     reader: defaultpointsurface
-    vars: {PM25: {name: pm25, unit: "ug/m**3"}}
+    path: ./data/stations.nc
+    vars: {PM25: "pm25 [ug/m**3]"}
   MODEL:
-    path: "./data/model.nc"
-    topology: RegularGrid
     reader: defaultgrid
-    vars: {PM25: {name: pm25, unit: "ug/m**3"}}
+    path: ./data/model.nc
+    vars: {PM25: "pm25 [ug/m**3]"}
 
 plots:
   comparison:
     type: timeseries
-    data: [STATIONS, MODEL]
-    time: "1/6/2021 - 10/6/2021"
-    vars: {PM25: "ug/m**3"}
+    compare: [STATIONS, MODEL]
+    when: 2021-06-01 .. 2021-06-10
 ```
 
 ```console
 $ ClimateGraph run config.yaml
 ```
 
-That simple config file creates the picture above comparing PM2.5 between monitoring stations and a model.
+That control file draws a figure like the one above. It compares PM2.5 between monitoring stations and a model, and samples the model at the stations so both lines cover the same places and hours.
 
 ## Why
 
-- **Topology agnostic** — grids and station networks are compared directly;
-  resampling between them is a configuration option, not your problem.
-- **Config-driven** — the analysis lives in YAML or JSON, not in a script.
-- **Lazy** — nothing is read until it is actually needed.
-- **Extensible** — a new reader, plot type or domain is one subclass. It
-  registers itself and the configuration schema picks it up automatically.
+- **Grids, stations and mobile measurements together**: `compare` brings every
+  source to one support. A grid is sampled at the stations or along a route,
+  and the two never need to share a resolution.
+- **Config-driven**: the analysis lives in YAML or JSON, not in a script. Every
+  key is checked, so a typo is an error that names where it is.
+- **Reads only what is asked for**: only the files, stations and variables some
+  figure needs are read.
+- **Cached**: every step is saved. A second run, or a change in how a figure
+  looks, redraws in seconds without opening the data.
+- **Extensible**: a new reader or plot primitive is one subclass. It registers
+  itself and the configuration schema picks it up.
 
 ## Install
 
@@ -76,6 +81,7 @@ by default, so this is quick and the fast test suite runs without them.
 | [Quickstart](https://climategraph.readthedocs.io/en/latest/getting-started/quickstart.html) | From a blank file to a figure |
 | [Examples](https://climategraph.readthedocs.io/en/latest/examples.html) | One per plot type, each with the config that produced it |
 | [Control file reference](https://climategraph.readthedocs.io/en/latest/reference/control-file.html) | Every field of every block |
+| [Accepted datasets](https://climategraph.readthedocs.io/en/latest/reference/datasets.html) | What each reader expects, what data becomes, and what a year of it costs |
 | [Architecture](https://climategraph.readthedocs.io/en/latest/about/overview.html) | How it works, module by module, and how to extend it |
 | [API reference](https://climategraph.readthedocs.io/en/latest/api/index.html) | Generated from the source |
 
@@ -85,6 +91,9 @@ Try the examples straight from a clone — the data is in the repository:
 $ python docs/examples/make_data.py
 $ ClimateGraph run docs/examples/configs/timeseries.yaml
 ```
+
+A control file written for v1 (`analysis:`, `data:`) is translated with
+`ClimateGraph migrate old.yaml -o new.yaml`.
 
 ## Development
 

@@ -1,4 +1,4 @@
-"""``where:`` — selections. Replaces ``domain/`` in v2: a selection only keeps places."""
+"""``where:`` — selections: which places a plot keeps."""
 
 from .selection import Selection, footprint
 

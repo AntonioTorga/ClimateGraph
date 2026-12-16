@@ -6,64 +6,66 @@ from pathlib import Path
 from unittest.mock import MagicMock
 
 import pytest
+import yaml
 
 from ClimateGraph.appkernel import AppKernel
 
+MODEL = Path(__file__).resolve().parents[1] / "docs" / "examples" / "data" / "model.nc"
+
 
 @pytest.fixture
-def stubbed_parser(monkeypatch, tmp_path):
-    """Replace Parser.parse_control with a stub returning controllable values."""
-    plot_mock = MagicMock()
-    data_mock = MagicMock()
-    analysis = {"debug": True, "output_path": tmp_path}
-    data = {"d1": data_mock}
-    plots = {"p1": plot_mock}
-    domains = {}
+def tiny(tmp_path):
+    """Write a one-figure control file at a given log level; returns its path."""
 
-    def fake_parse(_control_path):
-        return analysis, data, plots, domains
+    def write(log: str = "info") -> Path:
+        config = {
+            "environment": {"output": "out", "log": log, "cache": False},
+            "variables": {"pm25": None},
+            "sources": {"M": {"reader": "defaultgrid", "path": str(MODEL)}},
+            "plots": {"mapa": {"type": "map", "source": "M"}},
+        }
+        path = tmp_path / "config.yaml"
+        path.write_text(yaml.safe_dump(config))
+        return path
 
-    from ClimateGraph.appkernel import Parser
-
-    monkeypatch.setattr(Parser, "parse_control", staticmethod(fake_parse))
-    return analysis, data, plots, domains, plot_mock
+    return write
 
 
 class TestRun:
-    def test_propagates_analysis(self, stubbed_parser, tmp_path):
-        _analysis, _, _, _, _ = stubbed_parser
+    def test_promotes_the_environment(self, tiny, tmp_path):
         kernel = AppKernel()
-        kernel.run(tmp_path / "ignored.yaml")
-        assert kernel.debug is True
-        assert kernel.output_path == tmp_path
+        kernel.run(tiny(), mode="process")
+        assert kernel.output_path == tmp_path / "out"
+        assert kernel.workers is None
 
-    def test_calls_plot_on_each(self, stubbed_parser, tmp_path):
-        _, _, _, _, plot_mock = stubbed_parser
-        kernel = AppKernel()
-        kernel.run(tmp_path / "ignored.yaml")
-        plot_mock.plot.assert_called_once()
+    def test_draws_every_figure(self, tiny, tmp_path):
+        AppKernel().run(tiny())
+        assert len(list((tmp_path / "out" / "mapa").glob("*.jpg"))) == 1
 
-    def test_clears_refs_after_run(self, stubbed_parser, tmp_path):
-        kernel = AppKernel()
-        kernel.run(tmp_path / "ignored.yaml")
-        assert kernel.data is None
-        assert kernel.plots is None
-        assert kernel.domains is None
+    def test_reports_the_plan_before_reading(self, tiny, capsys):
+        AppKernel().run(tiny(), mode="process")
+        out = capsys.readouterr().out
+        assert out.index("Run summary") < out.index("Data ready")
 
 
-class TestSetAnalysisData:
-    def test_defaults_when_keys_missing(self):
+class TestOverrides:
+    @pytest.mark.parametrize(
+        "log, flag, expected",
+        [("info", True, True), ("debug", False, True), ("info", False, False)],
+    )
+    def test_debug_flag_is_ored_with_the_file(self, tiny, log, flag, expected):
         kernel = AppKernel()
-        kernel.set_analysis_data({})
-        assert kernel.debug is False
-        assert kernel.output_path == Path("./")
+        kernel.run(tiny(log), debug_override=flag, mode="process")
+        assert kernel.debug is expected
 
-    def test_uses_self_analysis_when_arg_is_none(self):
+    @pytest.mark.parametrize(
+        "log, flag, expected",
+        [("info", True, True), ("verbose", False, True), ("info", False, False)],
+    )
+    def test_verbose_flag_is_ored_with_the_file(self, tiny, log, flag, expected):
         kernel = AppKernel()
-        kernel.analysis = {"debug": True, "output_path": Path("/tmp/foo")}
-        kernel.set_analysis_data()
-        assert kernel.debug is True
-        assert kernel.output_path == Path("/tmp/foo")
+        kernel.run(tiny(log), verbose_override=flag, mode="process")
+        assert kernel.verbose is expected
 
 
 class TestConfigureLogging:
@@ -130,80 +132,6 @@ class TestLogStreams:
         out, err = self._streams(debug=True, verbose=False)
         assert out == ["D", "I", "W", "E"]
         assert err == []
-
-
-class TestVerboseOverride:
-    def test_override_true_wins_over_config_false(self, stubbed_parser, tmp_path):
-        analysis, _, _, _, _ = stubbed_parser
-        analysis["verbose"] = False
-        kernel = AppKernel()
-        kernel.run(tmp_path / "ignored.yaml", verbose_override=True)
-        assert kernel.verbose is True
-
-    def test_override_false_keeps_config_true(self, stubbed_parser, tmp_path):
-        analysis, _, _, _, _ = stubbed_parser
-        analysis["verbose"] = True
-        kernel = AppKernel()
-        kernel.run(tmp_path / "ignored.yaml", verbose_override=False)
-        assert kernel.verbose is True
-
-    def test_missing_from_config_defaults_false(self, stubbed_parser, tmp_path):
-        kernel = AppKernel()
-        kernel.run(tmp_path / "ignored.yaml")
-        assert kernel.verbose is False
-
-
-class TestSummary:
-    def _loaded(self, stubbed_parser):
-        """A kernel holding the stub registries, without running.
-
-        ``run`` calls ``basicConfig(force=True)``, which replaces caplog's
-        handler, so the summary is exercised on its own.
-        """
-        analysis, data, plots, domains, plot_mock = stubbed_parser
-        kernel = AppKernel()
-        kernel.analysis, kernel.data = analysis, data
-        kernel.plots, kernel.domains = plots, domains
-        kernel.set_analysis_data()
-        return kernel, plot_mock
-
-    def test_reports_counts_before_running(self, stubbed_parser, caplog):
-        kernel, plot_mock = self._loaded(stubbed_parser)
-        plot_mock.expected_figures.return_value = 4
-        with caplog.at_level(logging.INFO, logger="ClimateGraph.appkernel"):
-            kernel.summary()
-        assert "Run summary" in caplog.text
-        assert "total 4 figures" in caplog.text
-
-    def test_summary_costs_no_io(self, stubbed_parser, caplog):
-        # Counts come off the config; nothing may touch the data.
-        kernel, _ = self._loaded(stubbed_parser)
-        with caplog.at_level(logging.INFO, logger="ClimateGraph.appkernel"):
-            kernel.summary()
-        kernel.data["d1"].load_obj.assert_not_called()
-
-
-class TestDebugOverride:
-    def test_override_true_wins_over_config_false(self, stubbed_parser, tmp_path):
-        analysis, _, _, _, _ = stubbed_parser
-        analysis["debug"] = False
-        kernel = AppKernel()
-        kernel.run(tmp_path / "ignored.yaml", debug_override=True)
-        assert kernel.debug is True
-
-    def test_override_false_keeps_config_true(self, stubbed_parser, tmp_path):
-        analysis, _, _, _, _ = stubbed_parser
-        analysis["debug"] = True
-        kernel = AppKernel()
-        kernel.run(tmp_path / "ignored.yaml", debug_override=False)
-        assert kernel.debug is True
-
-    def test_override_false_keeps_config_false(self, stubbed_parser, tmp_path):
-        analysis, _, _, _, _ = stubbed_parser
-        analysis["debug"] = False
-        kernel = AppKernel()
-        kernel.run(tmp_path / "ignored.yaml", debug_override=False)
-        assert kernel.debug is False
 
 
 class TestDaskClient:

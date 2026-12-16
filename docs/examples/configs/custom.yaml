@@ -1,40 +1,32 @@
-# A composed figure. Each subplot is a primitive drawn onto shared axes, so the
+# A composed figure. Each layer is a primitive drawn onto shared axes, so the
 # composition is described rather than chosen from a list of plot types.
-analysis:
-  output_path: "./docs/examples/output"
+environment:
+  output: ../output/custom      # relative to this file
+  figure: {format: png, dpi: 110}
 
-data:
+variables:
+  PM25: ug/m**3
+
+sources:
   STATIONS:
-    path: "./docs/examples/data/stations.nc"
-    topology: PointSurface
     reader: defaultpointsurface
+    path: ../data/stations.nc
     vars:
-      PM25: {name: pm25, unit: "ug/m**3"}
+      PM25: pm25 [ug/m**3]
   MODEL:
-    path: "./docs/examples/data/model.nc"
-    topology: RegularGrid
     reader: defaultgrid
+    path: ../data/model.nc
     vars:
-      PM25: {name: pm25, unit: "ug/m**3"}
+      PM25: pm25 [ug/m**3]
 
 plots:
   custom:
     type: custom
-    time: "1/6/2021 - 7/6/2021"
-    vars: {PM25: "ug/m**3"}
-    title: "Composed figure: two sources on shared axes"
-    figsize: [10, 4]
+    when: 2021-06-01 .. 2021-06-07
+    vars: [PM25]
     grid: true
-    dpi: 110
-    format: png
-    subplots:
-      - type: series
-        dataset: STATIONS
-        x: time
-        label: Observations
-        color: black
-      - type: series
-        dataset: MODEL
-        x: time
-        label: Model
-        color: "tab:red"
+    title: "Composed figure: two sources on shared axes"
+    style: {figsize: [10, 4]}
+    layers:
+      - {type: series, source: STATIONS, x: time, label: Observations, style: {color: black}}
+      - {type: series, source: MODEL, x: time, label: Model, style: {color: tab:red}}

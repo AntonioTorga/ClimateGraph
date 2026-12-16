@@ -72,9 +72,9 @@ class Decorator(RegistryMixin, ABC):
         Parameters
         ----------
         ax : matplotlib Axes
-            The shared axes, after the subplots pass
+            The shared axes, after the layers are drawn
         data : xr.DataArray | None
-            The decoration's data with domain, time, per-dim reductions and
+            The decoration's data with selection, period, per-dim reductions and
             unit applied but *not* reduced to the plot's axes — None when the
             decoration named no dataset.
 

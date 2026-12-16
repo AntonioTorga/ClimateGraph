@@ -22,7 +22,6 @@ from pydantic import AfterValidator, BaseModel
 
 log = logging.getLogger(__name__)
 
-CRS_TYPES = {"platecarree": ccrs.PlateCarree}
 TIME_INTERVAL_FORMAT = r"^(.+?)\s*(?:-|to)\s*(.+)$"  # Accepts "date - date" or "date to date" and a date should be in dayfirst format.
 # ISO ranges use ".." so the hyphens inside each date are not taken as the separator.
 ISO_INTERVAL_SEPARATOR = ".."
@@ -443,26 +442,6 @@ def interval_stamp(time_interval: str | None) -> str:
     return first if first == last else f"{first}_{last}"
 
 
-def normalize_time(time: str | list[str] | None) -> list[str | None]:
-    """Coerce a plot's ``time`` field into a list of entries to
-    iterate over. A single date/interval/None becomes a one-element list; a
-    list passes through unchanged, fanning the plot out into one output per entry.
-
-    Parameters
-    ----------
-    time : str | list[str] | None
-        A single date/interval string, a list of them, or None.
-
-    Returns
-    -------
-    list[str | None]
-        Entries to iterate over, each independently valid for manage_time_interval.
-    """
-    if isinstance(time, list):
-        return time
-    return [time]
-
-
 COMPASS_POINTS = ("N", "NE", "E", "SE", "S", "SW", "W", "NW")
 
 # Where theta zero sits on screen. matplotlib names the eight positions after
@@ -565,19 +544,11 @@ def angular_ticks(
 class ExpandableModel(BaseModel):
     """A config whose expanding fields fan out into sibling copies.
 
-    Several control-file blocks mean "do this once per value" — a plot's
-    ``time``, ``domains``, ``vars`` ... :func:`expand` takes the product of the fields named
-    in ``expands`` and emits one copy per point.
-
-    An expanded copy holds a **single value** per axis, not a one-element
-    container, so code consuming one has no loop left to run. Its annotation
-    has to admit that value, which is why the plot configs declare ``time``
-    and ``domains`` as ``str | list[str]``.
-
-    ``expansion_values`` and ``expansion_gate`` cover the axes that are not
-    simply "the list in that field": a Points domain fans over names that are
-    not a declared list, and an Attribute domain fans only when
-    ``one_for_each`` is set.
+    A decoration's ``at: [50, mean, p95]`` means "draw this once per value".
+    :func:`expand` takes the product of the fields named in ``expands`` and
+    emits one copy per point. An expanded copy holds a **single value** per
+    axis, not a one-element container, so code consuming one has no loop left
+    to run.
     """
 
     expands: ClassVar[tuple[str, ...]] = ()
@@ -585,13 +556,8 @@ class ExpandableModel(BaseModel):
     def expansion_values(self, field: str) -> list:
         """The per-copy values for ``field``, one per sibling.
 
-        A list contributes its items; anything else contributes itself. A
-        mapping contributes one-entry slices, because a
-        ``vars: {PM25: "ug/m**3"}`` block carries the unit alongside the name
-        and ``expansion_token`` recovers the name for labelling.
-
-        An empty collection is not an axis and passes through whole, so
-        ``domains: []`` still renders once rather than zero times.
+        A non-empty list contributes its items; anything else, an empty list
+        included, contributes itself.
 
         Parameters
         ----------
@@ -606,27 +572,18 @@ class ExpandableModel(BaseModel):
         value = getattr(self, field, None)
         if isinstance(value, list) and value:
             return list(value)
-        if isinstance(value, dict) and value:
-            return [{key: item} for key, item in value.items()]
         return [value]
 
     @staticmethod
     def expansion_token(value):
         """The name of a slot value, for filenames and titles.
 
-        A one-entry mapping gives up its key, and an enum its value — a bare
-        ``format()`` of an enum renders ``ReferenceEnum.mean`` rather than
-        ``mean``. Every other axis value is already its own name.
+        An enum gives its value: a bare ``format()`` of an enum renders
+        ``ReferenceEnum.mean`` rather than ``mean``.
         """
-        if isinstance(value, dict) and len(value) == 1:
-            return next(iter(value))
         if isinstance(value, Enum):
             return value.value
         return value
-
-    def expansion_gate(self, field: str) -> bool:
-        """Whether ``field`` fans out at all. True unless overridden."""
-        return True
 
 
 def expand(model: ExpandableModel) -> list[tuple[dict, ExpandableModel]]:
@@ -647,7 +604,7 @@ def expand(model: ExpandableModel) -> list[tuple[dict, ExpandableModel]]:
         A config with no active axes yields exactly one pair, so callers never
         have to special-case the un-expanded form.
     """
-    axes = [field for field in model.expands if model.expansion_gate(field)]
+    axes = list(model.expands)
     if not axes:
         return [({}, model)]
 

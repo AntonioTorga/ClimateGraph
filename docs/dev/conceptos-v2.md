@@ -217,7 +217,8 @@ y `Pudahuel (DMC)`.*
 
 ## 7. `sample_at` paso a paso: el modelo en una estación móvil
 
-El ejemplo de `pruebas/v2/5-obs/` usa una estación móvil sintética: 40
+El ejemplo usa una estación móvil sintética (la de `make_rows` en
+`tests/test_ops/conftest.py`; antes en `pruebas/v2/5-obs/`, borrada): 40
 mediciones de PM2.5 cada 3 minutos, de 08:00 a 09:57, cruzando la grilla en
 diagonal. La grilla, el transecto y tres estaciones miden el mismo campo
 analítico, así que cada valor se puede verificar contra el exacto.

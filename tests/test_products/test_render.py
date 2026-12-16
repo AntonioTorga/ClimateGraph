@@ -33,9 +33,9 @@ def draw(cfg) -> list:
     return [render(figure, cfg) for figure in run(build(cfg))]
 
 
-def test_run_v2_writes_every_figure(project, tmp_path):
+def test_run_writes_every_figure(project, tmp_path):
     project(MONTHLY_AND_YEARLY)
-    AppKernel().run_v2(tmp_path / "config.yaml")
+    AppKernel().run(tmp_path / "config.yaml")
     written = sorted((tmp_path / "out").rglob("*.jpg"))
     assert {p.parent.name for p in written} == {"mensual", "anual"}
     for name, _, _ in STATIONS.values():

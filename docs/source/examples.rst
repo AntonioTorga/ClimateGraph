@@ -30,10 +30,9 @@ this page at once:
 Timeseries
 ----------
 
-Two datasets over time, one line each. By default every dataset is reduced over
-*its own* geometry, so this is the station-network mean against the whole-grid
-mean — which is why the model sits consistently above the observations. The grid
-covers the polluted western side of the basin where there are no stations.
+Two sources over time, one line each. ``compare`` puts them on one support: the
+model is sampled at the stations, and blanked wherever a station has no value. Both
+lines average the same places at the same hours, and the model reads slightly low.
 
 .. image:: /_static/examples/timeseries.png
    :alt: Hourly PM2.5 for stations and model over ten days
@@ -47,8 +46,15 @@ Time cycle
 ----------
 
 The average day, built by grouping every timestamp into its hour bucket. The
-first dataset listed is the reference and gets a standard-deviation band; the
+first source listed is the reference and gets a standard-deviation band; the
 rest are drawn as plain lines.
+
+This example sets ``match: {support: own}``: each source is averaged over its own
+places, the station network against the whole grid, and the figure says it is not
+co-sampled. Here the model sits above the observations, because the grid covers
+the polluted western side of the basin, where there are no stations. The
+co-sampled timeseries above shows the opposite. Comparing a grid mean with a
+station mean compares two different things.
 
 .. image:: /_static/examples/timecycle.png
    :alt: Mean diurnal cycle of PM2.5 with a standard deviation band
@@ -61,13 +67,11 @@ rest are drawn as plain lines.
 Scatter
 -------
 
-Value against value for exactly two datasets, with the one-to-one line for
-reference.
+Value against value for exactly two sources, with the one-to-one line for
+reference. The first source in ``compare`` goes on the x axis.
 
-This is the same model and the same stations as the timeseries above, but here a
-domain samples the model grid *at the station locations* first. Co-located, the
-model reads slightly low — the opposite of what the uncolocated timeseries
-suggests. Comparing a grid mean to a station mean compares two different things.
+The model is sampled at the stations, as in the timeseries, here with a search
+radius of 50 km. Each point is one station at one hour.
 
 .. image:: /_static/examples/scatter.png
    :alt: Modelled against observed PM2.5 with a one-to-one line
@@ -81,8 +85,8 @@ suggests. Comparing a grid mean to a station mean compares two different things.
 Spatial map
 -----------
 
-A single dataset on a map. A gridded dataset is drawn with filled contours; a
-station dataset would be drawn as coloured points from the same configuration.
+A single source on a map. A grid is drawn with filled contours; stations or
+mobile measurements would be drawn as coloured points from the same configuration.
 
 .. image:: /_static/examples/spatial-map.png
    :alt: Map of modelled PM2.5 across the domain
@@ -114,9 +118,9 @@ Custom composition
 ------------------
 
 Instead of picking a plot type, describe the figure. Each entry under
-``subplots`` is a primitive drawn onto shared axes, and ``x`` names the
-coordinate that goes on the horizontal axis. Everything not bound to an axis is
-reduced away.
+``layers`` is a primitive drawn onto shared axes, ``source`` names the data it
+draws, and ``x`` names the coordinate that goes on the horizontal axis. Everything
+not on an axis is reduced away.
 
 This example composes two line series, but the same mechanism overlays filled
 contours and scattered points, and the axes can be any coordinate rather than

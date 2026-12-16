@@ -13,8 +13,8 @@ from pathlib import Path
 
 import yaml
 
+from ClimateGraph.plot.axes import FIGURE_KWARGS, SAVEFIG_KWARGS
 from ClimateGraph.plot.decorator import Decorator
-from ClimateGraph.plot.plot import FIGURE_KWARGS, SAVEFIG_KWARGS
 from ClimateGraph.plot.primitive import Primitive
 from ClimateGraph.reader import Reader
 
@@ -654,6 +654,8 @@ class _Run:
         for key, value in item.items():
             if key == "dataset":
                 out["source"] = value
+            elif key == "time":
+                out["when"] = value
             elif key == "dim_reduce":
                 out["reduce"] = self._reduce(
                     value, f"plots.{plot_name}.{kind}.dim_reduce"

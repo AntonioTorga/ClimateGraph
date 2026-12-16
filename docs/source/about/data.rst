@@ -6,83 +6,82 @@ Data
 Purpose
 -------
 
-:class:`~ClimateGraph.data.Data` abstracts the idea of a dataset, independent of
-the format it arrived in, the file layout it was stored in, and the shape of the
-thing it describes. It brings everything into a common set of dimensions, and it
-is the interface the rest of the framework talks to.
+Two halves of one idea. A **source** is a dataset *described*: which files, which
+reader, which variables. A **form** is a dataset *read*: an
+:class:`xarray.Dataset` in one of three shapes, with the same dimensions and
+coordinate names whatever file it came from.
 
-The goal is that a plot can say *draw a line/map/etc over this domain comparing X and Y*
-without knowing anything about how X and Y are structured, or that they are
-structured differently from each other.
+:doc:`../reference/datasets` lists what each reader accepts and what it costs.
 
-Topology
---------
+Source
+------
 
-The organising abstraction is **topology** — the shape of the thing the data
-describes. A set of stations, a regular grid and a satellite swath behave
-differently enough that they belong in different topology types, and the interactions
-*between* those buckets have to be standardized. Inside a bucket, though, there
-is room to make everything uniform: all regular grids can be addressed by ``x``,
-``y``, ``z`` and ``time``.
+:class:`~ClimateGraph.data.source.Source` wraps one entry of ``sources:``. It knows
+the files and the reader, but no period or stations: those come from the plots.
 
-Each topology is a subclass declaring which of its dimensions are *geometry*:
+:meth:`~ClimateGraph.data.source.Source.files` picks the files for a request:
+
+- ``{year}`` and ``{month}`` in the path take the years (months) of the periods
+  asked for; ``{site}`` the stations asked for;
+- with no placeholder, the reader's
+  :meth:`~ClimateGraph.reader.Reader.file_time_spans` tells each file's time span
+  (from the file name, or the file's time coordinate alone) and files outside every
+  period are left out;
+- a period with no file is a warning naming the source and the years.
+
+:meth:`~ClimateGraph.data.source.Source.ingest` reads the files through the reader
+and returns a form, trimmed to the periods asked for, with each variable's unit in
+its ``units`` attribute. A ``points:`` source returns its places without reading
+anything.
+
+The forms
+---------
 
 .. list-table::
    :header-rows: 1
-   :widths: 30 20 50
+   :widths: 14 30 56
 
-   * - Topology
-     - ``geom_dims``
-     - Geometry
-   * - :class:`~ClimateGraph.data.RegularGrid`
-     - ``("x", "y")``
-     - Structured latitude/longitude grid
-   * - :class:`~ClimateGraph.data.PointSurface`
-     - ``("site",)``
-     - Stations, as one-dimensional site coordinates
+   * - Form
+     - Dimensions
+     - Coordinates
+   * - :class:`~ClimateGraph.data.forms.Grid`
+     - ``(time, [z], y, x)``
+     - ``latitude`` and ``longitude`` on ``(y, x)``
+   * - :class:`~ClimateGraph.data.forms.Points`
+     - ``(time, site)``
+     - ``latitude``, ``longitude``, ``network`` and the station table's columns, on ``site``
+   * - :class:`~ClimateGraph.data.forms.Obs`
+     - ``(obs)``
+     - ``time``, ``latitude``, ``longitude`` on ``obs``; optionally ``time_bnds`` on ``(obs, bnds)``
+   * - :class:`~ClimateGraph.data.forms.Reduced`
+     - what is left
+     - the result of collapsing a form's places: a series, or one value per time
 
-``geom_dims`` is what makes the rest general. Only those dimensions are treated
-as spatial, so anything else a dataset happens to carry — vertical levels, time,
-ensemble members — passes through operations untouched instead of needing special
-handling.
+Every form shares the :class:`~ClimateGraph.data.forms.Form` interface: its
+geometry, read from coordinates without loading values; its time extent; units per
+variable, kept in attributes so they survive NetCDF and the cache; and a history of
+the operators applied to it.
 
+The reader decides the form: a reader declares a topology, and
+:func:`~ClimateGraph.data.forms.form_kind` maps it to ``grid``, ``points`` or ``obs``.
 
-Getting values out
-------------------
+A ``Grid`` is never unfolded into ``Obs``. A decade of a regional model is around
+10¹¹ rows; when a grid meets stations or rows, it is sampled at their places
+(see :doc:`ops`).
 
-:meth:`~ClimateGraph.data.Data.get_var` is the accessor the plots use. It takes a
-variable by the name the control file gave it and applies, in order, the
-per-dimension reductions, the blanket reduction over whatever dimensions are left,
-and the unit conversion. What comes back is ready to draw.
+Variables
+---------
 
-This is where the abstraction pays off: the caller asks for a variable reduced to
-the dimensions it wants, and does not care whether the spatial dimensions it
-reduced away were ``x``/``y`` or ``site``.
+:class:`~ClimateGraph.data.variables.Catalog` is the ``variables:`` block: each
+variable's display unit and its ``aggregate`` method. :func:`~ClimateGraph.data.variables.to_unit`
+converts an array from the unit it records to another, with pint; ``ppb`` and
+``ppm`` are defined beside pint's own units. A variable with no recorded unit is
+never converted.
 
-A ``Data`` object is constructed from the control file but reads nothing. The
-``obj`` property loads on first access, through the reader the dataset declared. So this is
-the most probable first access to data and so the first get_var would trigger the read and take a little longer.
+Station tables
+--------------
 
-Resampling between datasets
----------------------------
-
-:meth:`~ClimateGraph.data.Data.resample_vars` projects another dataset's variables
-onto this one's geometry. It is purely spatial — the source keeps its own time
-axis and inherits the target's spatial coordinates — and it is what allows a model
-grid and a station network to be compared at all.
-
-Because only ``geom_dims`` are treated as core dimensions, extra dimensions
-broadcast through automatically rather than breaking the projection.
-
-Results are memoized on the source, keyed by target, so several domains
-reprojecting onto the same target pay for the projection once.
-The resample cache lives on the *source* ``other._resample_cache``, not on the target.
-
-Known limitation
-----------------
-
-The abstraction cannot cover satellite swaths yet, so there is no topology for
-one. Committing to ``x``, ``y``, ``z`` and time makes a swath very hard to
-represent, because a swath's spatial coordinates *also* vary with time — the
-geometry moves. The current model assumes geometry is fixed and time is just
-another dimension alongside it.
+:class:`~ClimateGraph.data.stations.StationTable` reads a source's ``sites.table``
+(CSV, or Excel by suffix): each station's key, its name (the ``id`` column) and its
+attributes. A ``where`` matches stations against it by key, by name or by any
+column. Station ids must be unique within a source.

@@ -1,7 +1,4 @@
-"""Command line interface.
-Exposes the main ClimateGraph reading->processing->plotting routine through the command line, and a version check useful for installation check.
-Now the only existing option is creating a configuration file and passing it through the Run command.
-"""
+"""Command line interface: the verbs, each a thin call into the kernel or the config."""
 
 from importlib.metadata import version as _package_version
 from pathlib import Path
@@ -10,7 +7,7 @@ from typing import Annotated
 import typer
 
 from ClimateGraph.appkernel import AppKernel
-from ClimateGraph.config import ConfigError, is_v2, load_config, load_raw
+from ClimateGraph.config import ConfigError, load_config
 from ClimateGraph.config.check import check_files, figure_count
 from ClimateGraph.config.migrate import MigrationError, migrate_file
 from ClimateGraph.products import build, describe
@@ -36,7 +33,7 @@ Debug = Annotated[
     bool,
     typer.Option(
         "--debug",
-        help="Force DEBUG-level logging, all of it on stdout. ORed with the control file's debug setting.",
+        help="Force DEBUG-level logging, all of it on stdout. ORed with environment.log.",
     ),
 ]
 Verbose = Annotated[
@@ -44,22 +41,22 @@ Verbose = Annotated[
     typer.Option(
         "--verbose",
         "-v",
-        help="Per-stage detail on stdout, warnings and errors on stderr. ORed with the control file's verbose setting.",
+        help="Per-stage detail on stdout, warnings and errors on stderr. ORed with environment.log.",
     ),
 ]
 Force = Annotated[
     bool,
     typer.Option(
         "--force",
-        help="v2 only: compute every step again, ignoring and rewriting the cache.",
+        help="Compute every step again, ignoring and rewriting the cache.",
     ),
 ]
 
 
-def _run_v2(control_file: Path, mode: str, debug: bool, verbose: bool, force: bool):
-    """Run a v2 file in one mode, turning a bad file or a missing cache into a message."""
+def _run(control_file: Path, mode: str, debug: bool, verbose: bool, force: bool):
+    """Run a control file in one mode, turning a bad file or a missing cache into a message."""
     try:
-        AppKernel().run_v2(
+        AppKernel().run(
             control_file,
             debug_override=debug,
             verbose_override=verbose,
@@ -71,16 +68,6 @@ def _run_v2(control_file: Path, mode: str, debug: bool, verbose: bool, force: bo
         raise typer.Exit(1) from None
 
 
-def _require_v2(control_file: Path, command: str) -> None:
-    if not is_v2(load_raw(control_file)):
-        typer.echo(
-            f"{control_file}: `{command}` takes a v2 control file; "
-            "translate this one with `ClimateGraph migrate`.",
-            err=True,
-        )
-        raise typer.Exit(1)
-
-
 @app.command()
 def run(
     control_file: ControlFile,
@@ -88,33 +75,24 @@ def run(
     verbose: Verbose = False,
     force: Force = False,
 ):
-    """Run the ClimateGraph routine with a control file.
-
-    A v2 file computes what the cache lacks, saves it, and draws every
-    figure; a v1 file runs the old engine.
+    """Compute what the cache lacks, save it, and draw every figure.
 
     Parameters
     ----------
     control_file : Path
-        Path to the control file (``.yaml``, ``.yml`` or ``.json``) describing
-        the analysis. Typer checks that it exists and is a file, and resolves it
-        to an absolute path, before this function runs.
+        Path to the control file (``.yaml``, ``.yml`` or ``.json``). Typer
+        checks that it exists and is a file, and resolves it to an absolute
+        path, before this function runs.
     debug : bool, optional
         Force DEBUG-level logging on ClimateGraph's own logger, with every
-        record on stdout. If either the config states debug mode or this flag
-        is on, debug mode is on.
+        record on stdout. ORed with ``environment.log``.
     verbose : bool, optional
         Per-stage detail on stdout, keeping warnings and errors on stderr.
-        ORed with the control file the same way. Implied by ``--debug``.
+        ORed with ``environment.log``. Implied by ``--debug``.
     force : bool, optional
-        v2 only: compute every step again, ignoring and rewriting the cache.
+        Compute every step again, ignoring and rewriting the cache.
     """
-    if is_v2(load_raw(control_file)):
-        _run_v2(control_file, "run", debug, verbose, force)
-        return
-    if force:
-        typer.echo("--force applies to v2 files only; ignored.", err=True)
-    AppKernel().run(control_file, debug_override=debug, verbose_override=verbose)
+    _run(control_file, "run", debug, verbose, force)
 
 
 @app.command()
@@ -124,9 +102,8 @@ def process(
     verbose: Verbose = False,
     force: Force = False,
 ):
-    """Compute and save every step a v2 file needs, without drawing."""
-    _require_v2(control_file, "process")
-    _run_v2(control_file, "process", debug, verbose, force)
+    """Compute and save every step the figures need, without drawing."""
+    _run(control_file, "process", debug, verbose, force)
 
 
 @app.command()
@@ -135,9 +112,8 @@ def graph(
     debug: Debug = False,
     verbose: Verbose = False,
 ):
-    """Draw a v2 file's figures from the cache alone; reads no source."""
-    _require_v2(control_file, "graph")
-    _run_v2(control_file, "graph", debug, verbose, False)
+    """Draw every figure from the cache alone; reads no source."""
+    _run(control_file, "graph", debug, verbose, False)
 
 
 @app.command()
@@ -145,7 +121,7 @@ def check(
     control_file: Annotated[
         Path,
         typer.Argument(
-            exists=True, dir_okay=False, resolve_path=True, help="A v2 control file."
+            exists=True, dir_okay=False, resolve_path=True, help="A control file."
         ),
     ],
     plan: Annotated[
@@ -156,7 +132,7 @@ def check(
         ),
     ] = False,
 ):
-    """Validate a v2 control file and the files it names, and count its figures. Reads no data."""
+    """Validate a control file and the files it names, and count its figures. Reads no data."""
     try:
         cfg = load_config(control_file)
     except ConfigError as err:

@@ -6,13 +6,8 @@ Utilities
 Purpose
 -------
 
-The necessary tools shared by more than one main module.
-Everything here is used by more than one part of the
-framework, and nothing here knows about the framework's own objects — these
-operate on xarray, pandas and paths.
-
-Keeping them separate is what lets the readers, the domains and the plots apply
-the same transform and get the same result.
+Tools shared by more than one main module. Most of them operate on xarray, pandas,
+strings and paths, and know nothing of the framework's own objects.
 
 .. list-table::
    :header-rows: 1
@@ -23,38 +18,45 @@ the same transform and get the same result.
    * - :mod:`~ClimateGraph.utils.general_utils`
      - Enums, path expansion and time parsing
    * - :mod:`~ClimateGraph.utils.dataset_utils`
-     - Transforms on xarray objects
+     - Transforms on xarray objects, applied while reading
+   * - :mod:`~ClimateGraph.utils.units`
+     - The pint registry every conversion and unit check uses (with ``ppb``, ``ppm``)
+   * - :mod:`~ClimateGraph.utils.table_utils`
+     - Reading station tables and point lists (CSV or Excel), matching keys and names
+   * - :mod:`~ClimateGraph.utils.plot_utils`
+     - Filename and title templates, path-safe names, colour-level edges, binned statistics
+   * - :mod:`~ClimateGraph.utils.geo_utils`
+     - Distances on coordinate arrays, map extents
+   * - :mod:`~ClimateGraph.utils.config_utils`
+     - Splitting a ``SOURCE::VAR`` reference
    * - :mod:`~ClimateGraph.utils.resample_engine`
-     - Pluggable spatial resampling backends
+     - Every move of values between places: neighbours, weights, gathering, averaging
    * - :mod:`~ClimateGraph.utils.registry`
-     - The registry mixin — see :doc:`registry`
-   * - :mod:`~ClimateGraph.utils.parser` / :mod:`~ClimateGraph.utils.control_model`
-     - Configuration — see :doc:`parser`
+     - The registry mixin; see :doc:`registry`
 
 General utilities
 -----------------
 
-The enums — ``TimestepEnum``, ``TimeBucketEnum``, ``ReductionMethodEnum`` and
-``CRSEnum`` — are how the config's string values become real objects.
-``ReductionMethodEnum`` carries the function alongside the name, so a config
-saying ``mean`` yields something callable rather than a string to switch on.
+``TimeUnitEnum`` is how a config's time units become objects. Each member carries
+its pandas frequency (for ``timestep``), its xarray ``.dt`` accessor (for
+``time_buckets``), its span in hours and its cycle length; the field annotations
+``Timestep`` and ``TimeBucket`` reject the units that lack what they need, by name.
+``ReductionMethodEnum`` carries the function alongside the name, so a config saying
+``mean`` yields something callable.
 
-:func:`~ClimateGraph.utils.general_utils.manage_path` expands a path, a glob or
-a list of either into a concrete list of existing files, which is why ``path:``
-accepts all three forms.
+:func:`~ClimateGraph.utils.general_utils.manage_path` expands a path, a glob or a
+list of either into a list of existing files.
 
-The time handling is the subtle part.
-:func:`~ClimateGraph.utils.general_utils.manage_time_interval` turns a string
-into a start and end pair, and treats a coarse date as *the interval covering its
-own resolution* — so ``"6/2021"`` means all of June rather than an instant.
-:func:`~ClimateGraph.utils.general_utils.normalize_time` turns a single entry or
-a list into the list form the plots iterate over, which is what makes time
-fan-out work.
+:func:`~ClimateGraph.utils.general_utils.manage_time_interval` turns a ``when``
+string into a start and an end. It accepts ISO dates joined by ``..`` and the day-first
+format (``1/1/2015 - 31/12/2019``), and treats a coarse date as *the interval
+covering its own resolution*: ``2018-08`` and ``8/2018`` are all of August.
 
 Dataset transforms
 ------------------
 
-These are the steps a dataset passes through between being read and being drawn:
+The readers' ``_finalize`` applies the first two after every read, after the time
+offset. ``change_unit`` is behind the planner's ``units`` step.
 
 .. list-table::
    :header-rows: 1
@@ -63,48 +65,45 @@ These are the steps a dataset passes through between being read and being drawn:
    * - Function
      - Does
    * - ``dim_reduction``
-     - Per-dimension selection or reduction, before any blanket reduce
-   * - ``time_resampling``
-     - Resample onto a timestep and clip to a time interval
-   * - ``change_unit``
-     - Convert between pint units
+     - Per-dimension selection or reduction: a source's ``reduce``
    * - ``apply_operation``
-     - Arithmetic declared in the config, applied at read time
-   * - ``variable_aggregation``
-     - Combine variables according to an aggregation mapping
-   * - ``normalize_vars``
-     - Bring the three accepted ``vars`` forms to one internal shape
+     - The ``= expression`` and ``operation`` of a variable
+   * - ``change_unit``
+     - Converts between pint units
 
 ``apply_operation`` parses the expression through Python's AST and evaluates only
 the node types it allows, so a config string cannot execute arbitrary code.
 
-``_record`` appends a timestamped line to the dataset's ``history`` attribute at
-every mutating step. A dataset written out with ``save_to`` therefore carries a
-trace of everything that was done to it.
+``_record`` appends a timestamped line to a dataset's ``history`` attribute at
+every step that changes it, readers and operators alike. A cached result therefore
+carries a trace of everything done to it.
 
 Resample engines
 ----------------
 
-:class:`~ClimateGraph.utils.resample_engine.ResampleEngine` is a protocol with
-two methods, ``prepare`` and ``make_resampler``.
-:class:`~ClimateGraph.utils.resample_engine.PyresampleEngine` is the only
-implementation today, offering nearest-neighbour and gaussian resampling over a
-KD-tree.
+Every operator that moves values from one set of places to another goes through
+:func:`~ClimateGraph.utils.resample_engine.get_engine`, which returns the shared
+:class:`~ClimateGraph.utils.resample_engine.ResampleEngine`. The operators handle
+time and forms; the engine handles space:
 
-The indirection exists so another backend can be added without touching
-:meth:`~ClimateGraph.data.Data.resample_vars`, which takes the engine by name.
+- ``neighbours`` and ``nearest``: each target place's nearest source places within a
+  radius, kept per pair of geometries, so a ``per: site`` over N stations searches
+  once.
+- ``weighted``: those neighbours with their weights, ``nearest`` or ``gaussian``.
+- ``gather``: a field's values at each target place, lazily; with weights, their
+  weighted mean.
+- ``average_into``: the mean of the source places that fall in each target cell, for
+  fine onto coarse.
+
+A backend supplies only the search. :class:`~ClimateGraph.utils.resample_engine.PyresampleEngine`
+searches a KD-tree with pyresample; another backend subclasses ``ResampleEngine``,
+implements ``_search`` and registers by name like a reader.
 
 Keep in mind
 ------------
 
-Dates are day-first
-   ``"6/1/2021"`` is the sixth of January, not the first of June.
-
-A coarse date spans its bucket
-   ``"2021"`` covers the whole year and ``"6/2021"`` the whole month. Endpoints
-   of a range are each expanded on their own resolution, and a warning is logged
-   when the two differ.
+Day-first dates are day-first
+   ``6/1/2021`` is the sixth of January. ISO dates (``2021-01-06``) avoid the doubt.
 
 Unit conversion needs a declared unit
-   A variable with no ``unit`` is passed through untouched; conversion is only
-   possible when the source unit was declared.
+   A variable with no unit is passed through untouched.

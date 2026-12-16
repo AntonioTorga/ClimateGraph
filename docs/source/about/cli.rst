@@ -6,50 +6,57 @@ Command line interface
 Purpose
 -------
 
-The CLI exposes the main routine of ClimateGraph. The entry point offered is a very general and
-configurable one. It is one canonical run — hand it a control file and it
-executes the analysis configured.
-
-It is deliberately thin and only calls the main function of
-:class:`~ClimateGraph.appkernel.AppKernel`. Refer to
-:meth:`AppKernel.run <ClimateGraph.appkernel.AppKernel.run>` for any routine
-schedule questions.
+The CLI exposes ClimateGraph's verbs. Each takes a control file and is a thin call
+into :class:`~ClimateGraph.appkernel.AppKernel` or :mod:`ClimateGraph.config`.
 
 Commands
 --------
 
-``run``
-^^^^^^^
+.. list-table::
+   :header-rows: 1
+   :widths: 22 78
 
-Implemented by :func:`ClimateGraph.cli.run`.
+   * - Command
+     - Does
+   * - ``check FILE``
+     - Validates every key, checks the files and station tables it names, and counts
+       the figures each plot writes. Reads no data. ``--plan`` also prints the steps,
+       what each source reads, and which steps the cache holds.
+   * - ``run FILE``
+     - Computes what the cache lacks, then draws every figure.
+   * - ``process FILE``
+     - Computes and saves every step, and draws nothing.
+   * - ``graph FILE``
+     - Draws from the cache alone. Never reads a source; fails, naming what is missing,
+       if a step is not saved.
+   * - ``migrate FILE``
+     - Translates a v1 control file into v2. ``-o`` writes it to a file, never over an
+       existing one (default: standard output); ``--cwd`` is the folder the v1 file ran from, for its
+       relative paths.
+   * - ``version``
+     - Prints the package version.
+
+``run`` and ``process`` take ``--force``, which computes every step again and
+rewrites the cache. ``run``, ``process`` and ``graph`` take ``--debug`` and
+``--verbose``.
 
 .. code-block:: console
 
-   $ ClimateGraph run path/to/config.yaml
-   $ ClimateGraph run path/to/config.yaml --debug
+   $ ClimateGraph check config.yaml --plan
+   $ ClimateGraph run config.yaml
+   $ ClimateGraph graph config.yaml          # after changing only how figures look
+   $ ClimateGraph migrate old.yaml -o new.yaml
 
-Takes the path to a control file (``.yaml``, ``.yml`` or ``.json``) and runs the
-analysis it describes.
-
-The path argument is verified in the CLI by typer, and the rest will be checked
-by the parser through a Pydantic model — see
-:class:`~ClimateGraph.utils.control_model.ControlFile` in
-:mod:`ClimateGraph.utils.control_model`.
-
-``version``
-^^^^^^^^^^^
-
-Implemented by :func:`ClimateGraph.cli.version`.
-
-.. code-block:: console
-
-   $ ClimateGraph version
-
-Prints the package version.
+Errors in the control file are printed one per line, each with where it is, and the
+command exits with status 1.
 
 Keep in mind
 ------------
 
-``--debug`` cannot turn debugging *off*
-   The configuration file argument "debug" takes precedence over the flag (``self.debug = debug_override or self.debug``).
-   Passing the flag always ensures it is turned on when running.
+The flags only raise the log level
+   ``--debug`` and ``--verbose`` are ORed with ``environment.log``. They cannot make
+   a run quieter than the file asks.
+
+A v1 file is refused
+   A file with ``analysis:`` instead of ``environment:`` fails, pointing to
+   ``migrate``. Only ``migrate`` reads v1.

@@ -7,7 +7,6 @@ from dataclasses import dataclass, field
 from types import SimpleNamespace
 from typing import TYPE_CHECKING
 
-import numpy as np
 import xarray as xr
 
 from ClimateGraph.config.plots import MatchConfig
@@ -334,8 +333,3 @@ def _reduced(da: xr.DataArray, need: LayerNeed) -> xr.DataArray:
 
 def _describe(slot: dict) -> str:
     return ", ".join(f"{k}={v}" for k, v in slot.items() if v is not None)
-
-
-def stamp(values) -> list:
-    """Array values as plain Python, for messages."""
-    return np.asarray(values).tolist()

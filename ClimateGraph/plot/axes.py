@@ -1,18 +1,90 @@
-"""Drawing helpers both plotting paths share: figure and save options, axis decoration.
+"""Axis set-up and decoration, and the figure and save options matplotlib takes.
 
-Nothing here knows about data or configs beyond the plain values it is given,
-so v1's plots and v2's renderer decorate and write figures the same way.
+Nothing here knows about data or configs beyond the plain values it is given.
 """
 
 from __future__ import annotations
 
 import logging
+from typing import Literal
 
 import matplotlib as mpl
 import numpy as np
 from matplotlib.projections.polar import PolarAxes
+from pydantic import BaseModel, Field, model_validator
+
+from ClimateGraph.utils.general_utils import THETA_POSITIONS, TimeBucket
 
 log = logging.getLogger(__name__)
+
+
+class GridConfig(BaseModel):
+    """Dashed reference lines that make an axis's resolution legible.
+
+    ``x``/``y`` accept either ``"ticks"`` (one line per major tick — the default)
+    or an integer N (exactly N evenly-spaced interior lines, none on the spines).
+    ``offset`` shifts every line by a *fraction of the spacing*, so ``0.5`` puts
+    them midway between neighbours; shifted lines that fall outside the axis are
+    dropped. Set an axis to ``None`` to leave it undecorated.
+    """
+
+    x: int | Literal["ticks"] | None = Field(default=None)
+    y: int | Literal["ticks"] | None = Field(default=None)
+    offset: float = Field(default=0.0)
+    color: str = Field(default="grey")
+    alpha: float = Field(default=0.4)
+    linestyle: str = Field(default="--")
+    linewidth: float = Field(default=0.8)
+
+
+class AngularSpec(BaseModel):
+    """How a coordinate maps onto a polar plot's angular axis.
+
+    Either ``cycle`` or ``period``. ``cycle`` names a calendar bucket and
+    supplies both the transform and the turn, so a datetime coordinate becomes
+    its day-of-year or hour; ``period`` covers everything else — a wind
+    direction turns at 360, an azimuth at 2pi.
+    """
+
+    cycle: TimeBucket | None = Field(default=None)
+    period: float | None = Field(default=None, gt=0)
+
+    zero: Literal[
+        "top",
+        "right",
+        "bottom",
+        "left",
+        "N",
+        "NE",
+        "E",
+        "SE",
+        "S",
+        "SW",
+        "W",
+        "NW",
+    ] = Field(default="top")
+    direction: Literal["clockwise", "counterclockwise"] = Field(default="clockwise")
+    rlabel_position: float | None = Field(default=None)
+
+    @property
+    def theta_zero(self) -> str:
+        """Where theta zero sits, in matplotlib's compass vocabulary."""
+        return THETA_POSITIONS.get(self.zero, self.zero)
+
+    @model_validator(mode="after")
+    def _check_one_turn_source(self) -> AngularSpec:
+        """A turn comes from a cycle or a period, never both or neither."""
+        if (self.cycle is None) == (self.period is None):
+            raise ValueError(
+                "angular: give either 'cycle' (a calendar bucket) or 'period' "
+                "(units per turn), not both and not neither."
+            )
+        return self
+
+    @property
+    def turn(self) -> float:
+        """Units completing one full turn."""
+        return self.cycle.period if self.cycle is not None else self.period
 
 
 def grid_style(grid) -> dict:

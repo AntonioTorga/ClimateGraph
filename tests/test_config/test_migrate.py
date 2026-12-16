@@ -1,21 +1,23 @@
 """Translating v1 control files into v2."""
 
-import logging
+import json
 from pathlib import Path
 
 import pandas as pd
 import pytest
 import yaml
 
-from ClimateGraph.config import validate
+from ClimateGraph.config import load_config, validate
 from ClimateGraph.config.check import figure_count
 from ClimateGraph.config.load import _resolve_paths, deep_merge
 from ClimateGraph.config.migrate import V1_RADIUS, MigrationError, migrate, migrate_file
 
 REPO = Path(__file__).resolve().parents[2]
 SHIPPED = sorted((REPO / "test_data" / "configs").glob("*.yaml")) + sorted(
-    (REPO / "docs" / "examples" / "configs").glob("*.yaml")
+    (REPO / "test_data" / "configs" / "examples-v1").glob("*.yaml")
 )
+DOCS_EXAMPLES = sorted((REPO / "docs" / "examples" / "configs").glob("*.yaml"))
+V1_FROZEN = json.loads((REPO / "tests" / "v1_frozen.json").read_text())
 
 V1 = {
     "analysis": {"output_path": "./out", "debug": True},
@@ -261,31 +263,38 @@ def test_shipped_configs_migrate_and_validate(path):
     validate(data)
 
 
+@pytest.mark.parametrize("path", DOCS_EXAMPLES, ids=lambda p: p.name)
+def test_docs_examples_draw_what_their_v1_copies_drew(path):
+    """Each documentation example is v2, with the plot types and figures of its v1 copy."""
+    cfg = load_config(path)
+    v1 = REPO / "test_data" / "configs" / "examples-v1" / path.name
+    data = migrate_file(v1, cwd=REPO).config
+    _resolve_paths(data, v1.parent)
+    old = validate(data)
+    assert sorted(p.type for p in cfg.plots.values()) == sorted(
+        p.type for p in old.plots.values()
+    )
+    assert sum(figure_count(cfg, p) for p in cfg.plots.values()) == sum(
+        figure_count(old, p) for p in old.plots.values()
+    )
+
+
 @pytest.mark.slow
 @pytest.mark.parametrize("path", SHIPPED, ids=lambda p: p.name)
 def test_same_figure_count_as_v1(path, monkeypatch):
-    from ClimateGraph.utils.parser import Parser
-
+    """Figures per plot as v1 counted them, frozen in tests/v1_frozen.json."""
+    counts = V1_FROZEN["figure_counts"].get(str(path.relative_to(REPO)))
+    if counts is None:
+        pytest.skip("v1 could not read this config here (its data is elsewhere)")
     monkeypatch.chdir(REPO)
-    logging.disable(logging.WARNING)
-    try:
-        _, _, plots, _ = Parser.parse_control(path)
-    except ValueError:
-        pytest.skip("v1 cannot read this config here (its data is elsewhere)")
-    finally:
-        logging.disable(logging.NOTSET)
     data = migrate_file(path, cwd=REPO).config
     _resolve_paths(data, path.parent)
     cfg = validate(data)
-    assert {n: figure_count(cfg, p) for n, p in cfg.plots.items()} == {
-        n: p.expected_figures() for n, p in plots.items()
-    }
+    assert {n: figure_count(cfg, p) for n, p in cfg.plots.items()} == counts
 
 
 def test_points_domains_count_like_v1(tmp_path, monkeypatch):
-    """A one_for_each points domain opens one figure per point, in v1 and in v2."""
-    from ClimateGraph.utils.parser import Parser
-
+    """A one_for_each points domain opens one figure per point, as it did in v1."""
     pd.DataFrame(
         {
             "name": ["a", "b", "c"],
@@ -322,9 +331,8 @@ def test_points_domains_count_like_v1(tmp_path, monkeypatch):
     }
     (tmp_path / "v1.yaml").write_text(yaml.safe_dump(v1))
     monkeypatch.chdir(tmp_path)
-    _, _, plots, _ = Parser.parse_control(tmp_path / "v1.yaml")
     cfg = validate(migrate_file(tmp_path / "v1.yaml", cwd=tmp_path).config)
     plot = cfg.plots["p"]
     assert plot.compare == ["pts", "M"]
     assert plot.match.onto == "pts"
-    assert figure_count(cfg, plot) == plots["p"].expected_figures() == 3
+    assert figure_count(cfg, plot) == 3

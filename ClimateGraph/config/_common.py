@@ -12,7 +12,6 @@ from ClimateGraph.utils.units import check_length, check_unit
 STRICT = ConfigDict(extra="forbid")
 
 REDUCE_METHODS = ("mean", "min", "max", "sum")
-SELECT_METHODS = ("isel", "sel")
 
 ReduceSpec = dict[str, str | dict[str, Any]]
 

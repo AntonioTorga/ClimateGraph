@@ -6,53 +6,32 @@ Plot
 Purpose
 -------
 
-A plot is the product of a run. It takes the datasets and domains the parser
-built, reduces each dataset down to what the figure needs, draws it, decorates
-the axes and writes the file.
+Drawing, and nothing else. By the time a figure reaches
+:func:`~ClimateGraph.plot.render.render`, the planner (:doc:`products`) has read,
+selected, compared, aggregated and reduced its data. ``render`` receives a
+:class:`~ClimateGraph.products.runner.FigureData` (the plot, its tokens, and each
+layer's arrays) and writes one file.
 
-The split mirrors the other families: :class:`~ClimateGraph.plot.Plot` is the
-abstract base holding everything common to all figures, and each concrete plot
-type lives beside its config model in ``plots.py``.
-
-
-What the base provides
-----------------------
-
-A concrete plot implements ``plot()`` and inherits the rest:
-
-.. list-table::
-   :header-rows: 1
-   :widths: 30 70
-
-   * - Method
-     - Provides
-   * - :meth:`~ClimateGraph.plot.Plot.resolve_domains`
-     - The domains this figure runs under, or a single ``None`` when it has none
-   * - :meth:`~ClimateGraph.plot.Plot.iterate_contexts`
-     - The product of times, domains and variables — one figure per combination
-   * - :meth:`~ClimateGraph.plot.Plot.figure_kwargs` / :meth:`~ClimateGraph.plot.Plot.savefig_kwargs`
-     - Matplotlib arguments, with the plot's own defaults overridden by the config
-   * - ``_decorate_axes`` / ``_apply_grid``
-     - Titles, labels, named ticks and grid lines
-   * - ``_finalize`` / :meth:`~ClimateGraph.plot.Plot.savefig`
-     - Decoration then writing, in one place
-
-Fan-out
--------
-
-A plot block does not necessarily produce one figure. Times, domains and
-variables each multiply:
+Drawing a figure
+----------------
 
 .. code-block:: text
 
-   for time in times:
-       for domain in domains:
-           for var in vars:
-               one figure
+   render(figure, cfg)
+        ↓
+   by plot type:
+     spatial-map, spatial-overlay   _draw_map       map axes, one colour scale, layers
+     scatter                        _draw_scatter   x against y, one-to-one line
+     timecycle                      _draw_cycle     grouped by time_buckets, band on the first
+     timeseries, custom             _draw_layers    every layer's primitive, then decorations
+        ↓
+   title, "not co-sampled" note, reference lines and named ticks
+        ↓
+   filename from the template, written to output/<plot name>/
 
-``iterate_contexts`` centralises that product so every plot type fans out
-identically. Each concrete ``plot()`` is a thin loop over contexts, delegating
-one figure to a ``_plot_one``.
+``timeseries`` and ``custom`` go through the same path: a ``timeseries`` is a
+preset of ``series`` layers. The maps and ``timecycle`` also draw with primitives,
+around their own axes set-up. See :doc:`primitives`.
 
 The plot types
 --------------
@@ -68,71 +47,51 @@ that produced each one.
      - Draws
      -
    * - ``timeseries``
-     - One line per dataset over time, space reduced away
+     - One line per compared source over time
      - .. image:: /_static/examples/timeseries.png
           :alt: Two lines over time
    * - ``timecycle``
-     - An average cycle over a time bucket; the first dataset gets a standard-deviation band
+     - An average cycle over a time bucket; the first source gets a standard-deviation band
      - .. image:: /_static/examples/timecycle.png
           :alt: Mean diurnal cycle with a spread band
    * - ``scatter``
-     - Value against value for exactly two datasets
+     - Value against value for exactly two sources
      - .. image:: /_static/examples/scatter.png
           :alt: Modelled against observed values
    * - ``spatial-map``
-     - One dataset on a map — filled contours for a grid, coloured points for stations
+     - One source on a map: filled contours for a grid, coloured points for stations or rows
      - .. image:: /_static/examples/spatial-map.png
           :alt: Filled contour map of a modelled field
    * - ``spatial-overlay``
-     - A gridded field with station points drawn over it
+     - A grid with station points drawn over it, on one colour scale
      - .. image:: /_static/examples/spatial-overlay.png
           :alt: Station points over a gridded field
    * - ``custom``
-     - A composition of primitives on shared axes — see :doc:`primitives`
+     - Layers of primitives on shared axes; see :doc:`primitives`
      - .. image:: /_static/examples/custom.png
           :alt: Two series composed on shared axes
 
-The pipeline per figure
------------------------
+Names and titles
+----------------
 
-Within one context, each dataset goes through the same sequence before it is
-drawn: the domain is applied, time is resampled, per-dimension reductions run,
-whatever dimensions remain are reduced away, and the result is converted to the
-requested unit.
+Titles and filenames are templates with the tokens ``{site}``, ``{var}``,
+``{where}``, ``{when}`` and ``{source}``. Both follow one rule: what is written is
+kept, plus every axis the figures fan out over that it does not already name. So
+two figures never write to one path, and a fan-out never repeats a title. In
+filenames, names are made path-safe (accents folded, spaces to dashes).
 
-The reduction step is where the topology abstraction pays off — a plot asks for a
-variable reduced to the dimensions it wants without caring whether the spatial
-dimensions it removed were ``x``/``y`` or ``site``.
+Style
+-----
 
-Adding a plot type
-------------------
-
-.. code-block:: python
-
-   class MyPlotConfig(BasePlotConfig):
-       type: Literal["myplot"]
-
-   class MyPlot(Plot):
-       config = MyPlotConfig
-       aliases = ["mp"]
-
-       def plot(self):
-           for ctx in self.iterate_contexts(...):
-               self._plot_one(ctx)
-
-Inheriting ``BasePlotConfig`` brings the shared fields — ``vars``, ``time``,
-``domains``, ``dim_reduce``, the axis decoration and the matplotlib
-passthroughs — so a new type declares only what is specific to it.
+``style:`` is the only thing that reaches matplotlib: figure options (``figsize``,
+``layout``, ``facecolor``, …) and save options (``dpi``, ``format``,
+``transparent``, ``bbox_inches``, …). ``environment.figure`` gives the default
+format and resolution. :mod:`ClimateGraph.plot.axes` holds what both drawing paths
+share: these options, reference lines and named ticks.
 
 Keep in mind
 ------------
 
-Co-location is not automatic
-   A multi-dataset plot reduces each dataset over *its own* geometry by default,
-   so a station-network mean is compared against a whole-grid mean. Sampling a
-   model at the stations requires attaching a resampling domain — see
-   :doc:`domain`.
-
-Unknown fields are accepted silently
-   Plot configs allow extra keys so they can be forwarded to matplotlib, which
-   means a misspelled field name produces no error and no effect.
+The map colour scale spans every layer
+   It goes from the smallest to the largest value of every layer, the whole grid
+   included, not only what ``bbox`` shows.

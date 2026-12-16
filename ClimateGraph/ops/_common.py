@@ -10,8 +10,7 @@ import xarray as xr
 
 from ClimateGraph.data.forms import Grid
 from ClimateGraph.utils.general_utils import nansum_or_nan
-
-from .neighbours import cell_size
+from ClimateGraph.utils.geo_utils import cell_size
 
 # How a window of values collapses, for the methods a variable can aggregate with.
 COLLAPSE = {
@@ -49,10 +48,6 @@ def stacked(da: xr.DataArray) -> xr.DataArray:
     return da.drop_vars(["latitude", "longitude"], errors="ignore").stack(
         cell=("y", "x")
     )
-
-
-def drop_cell_coords(da: xr.DataArray) -> xr.DataArray:
-    return da.drop_vars([c for c in ("cell", "y", "x") if c in da.coords])
 
 
 def coords_on(ds: xr.Dataset, dims: set[str]) -> dict:

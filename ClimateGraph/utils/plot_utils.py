@@ -14,34 +14,8 @@ from matplotlib.ticker import MaxNLocator
 from ClimateGraph.utils.general_utils import ReductionMethodEnum
 from ClimateGraph.utils.table_utils import strip_accents
 
-# The vocabulary a `filename:` or `title:` template may reference, singular
-# because that is how one figure reads. Keyed by the config field that fans
-# the axis out, which is how an active axis is detected.
-AXIS_TOKENS = {"time": "time", "domains": "domain", "vars": "var"}
-
-# Tokens a template may use that are not axes of their own, but another
-# rendering of one. `domain` reads as a display name, which is what a figure
-# wants; `domain_key` is the control file's handle, for whoever needs the
-# name to stay put as labels change.
-EXTRA_TOKENS = ("domain_key",)
-
-# Which axis each extra token spells, so a template naming an axis in any of
-# its spellings counts as having named it.
-TOKEN_AXIS = {"domain_key": "domain"}
-
 # What a filename may hold, as opposed to what a title may.
 _UNSAFE = re.compile(r"[^A-Za-z0-9._-]+")
-
-
-def template_vocabulary() -> list[str]:
-    """Every token name a ``filename:`` or ``title:`` may reference.
-
-    Returns
-    -------
-    list[str]
-        The names, sorted, as the config-time error message lists them.
-    """
-    return sorted({*AXIS_TOKENS.values(), *EXTRA_TOKENS})
 
 
 def slugify(text) -> str:
@@ -66,7 +40,7 @@ def slugify(text) -> str:
     return _UNSAFE.sub("-", folded).strip("-")
 
 
-def unknown_tokens(template: str, vocabulary: list[str] | None = None) -> list[str]:
+def unknown_tokens(template: str, vocabulary: list[str]) -> list[str]:
     """Token names a template references that no figure can supply.
 
     Checked at config time, so a typo is an error naming the vocabulary
@@ -76,9 +50,8 @@ def unknown_tokens(template: str, vocabulary: list[str] | None = None) -> list[s
     ----------
     template : str
         A ``filename:`` or ``title:`` value.
-    vocabulary : list[str] | None
-        The names a figure supplies. None is the v1 vocabulary,
-        ``template_vocabulary()``.
+    vocabulary : list[str]
+        The names a figure supplies.
 
     Returns
     -------
@@ -91,8 +64,7 @@ def unknown_tokens(template: str, vocabulary: list[str] | None = None) -> list[s
         If the template's braces are malformed.
     """
     referenced = {name for _, name, _, _ in Formatter().parse(template) if name}
-    known = template_vocabulary() if vocabulary is None else vocabulary
-    return sorted(referenced - set(known))
+    return sorted(referenced - set(vocabulary))
 
 
 def compose_filename(
@@ -103,9 +75,7 @@ def compose_filename(
     A template (anything containing ``{}`` fields) is formatted from
     ``tokens``; a plain string is kept as the stem it was written as. Either
     way every active axis the result does not already name is appended, since
-    two figures differing only in that axis would otherwise overwrite. An axis
-    counts as named in any of its spellings, so ``{domain_key}`` satisfies the
-    domain axis as much as ``{domain}`` does.
+    two figures differing only in that axis would otherwise overwrite.
 
     Parameters
     ----------
@@ -131,8 +101,7 @@ def compose_filename(
     if Path(stem).suffix.lower() == f".{suffix}".lower():
         stem = stem[: -(len(suffix) + 1)]
 
-    named = referenced | {TOKEN_AXIS[r] for r in referenced if r in TOKEN_AXIS}
-    unnamed = [str(tokens[axis]) for axis in active if axis not in named]
+    unnamed = [str(tokens[axis]) for axis in active if axis not in referenced]
     return "-".join([stem, *unnamed]) + f".{suffix}"
 
 

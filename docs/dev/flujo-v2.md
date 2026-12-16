@@ -32,7 +32,7 @@ piezas en el código tal como están al cerrar la Etapa 7.
   <output>/<gráfico>/<archivo>.jpg
 ```
 
-`AppKernel.run_v2` (`appkernel.py`) encadena los cinco pasos. Además
+`AppKernel.run` (`appkernel.py`) encadena los cinco pasos. Además
 configura el log y levanta los workers de dask. La CLI (`cli.py`) solo elige
 hasta dónde llegar:
 
@@ -84,9 +84,9 @@ Reglas de dependencia:
 - `plot/render.py` recibe `FigureData` y no importa nada de `data/` ni de
   `ops/`.
 
-`plot/plot.py` y `plot/plots.py` son el motor de v1. La Etapa 8 borra su parte
-de procesamiento. Las primitivas (`plot/primitive.py`, `primitives.py`), las
-decoraciones y `plot/axes.py` son de los dos motores y se quedan.
+`plot/plot.py` y `plot/plots.py` eran el motor de v1; la Etapa 8 los borró. Las
+primitivas (`plot/primitive.py`, `primitives.py`), las decoraciones y
+`plot/axes.py` quedaron.
 
 ---
 
@@ -260,7 +260,7 @@ viaja entre los pasos: `execute` la consulta (sección 7).
 | `ops.select` | recortar el periodo y aplicar la `Selection` | elegir qué periodo pide cada gráfico |
 | `Comparison` | unidades comunes, elegir el soporte, `sample_at` o `regrid`, `mask_like` | agregar en el tiempo |
 | `sample_at`, `regrid`, `mask_like`, `aggregate_time`, `reduce`, `bin_rows` | una transformación forma → forma, anotada en la historia | leer la config |
-| `neighbours` | kd-tree memoizado por par de geometrías | guardar resultados |
+| `ResampleEngine` (`utils/resample_engine.py`) | vecinos (kd-tree memoizado por par de geometrías), pesos, extraer y promediar valores entre lugares | manejar tiempo o formas |
 | `needs_of`, `static_slots`, `active_axes` | traducir un gráfico a capas y combinaciones | crear pasos |
 | `Graph` | llaves, deduplicar, orden, ancestros (`upstream`) | ejecutar |
 | `build` | de la config al `Plan`: unión de lecturas, cadenas, reducciones | leer datos (salvo planillas) |
@@ -268,7 +268,7 @@ viaja entre los pasos: `execute` la consulta (sección 7).
 | `assemble` | abrir estaciones, armar capas, saltar figuras vacías | dibujar |
 | `Cache` | nombrar, validar, explicar qué cambió, guardar, cargar | decidir qué pasos se necesitan |
 | `render`, `Primitive`, `Decorator` | dibujar capas, título, nombre de archivo | leer, convertir, remuestrear |
-| `AppKernel.run_v2` | log, workers, encadenar los pasos, reportar tiempos | procesar |
+| `AppKernel.run` | log, workers, encadenar los pasos, reportar tiempos | procesar |
 
 ---
 
@@ -418,7 +418,8 @@ Lo que lleva cada paso:
 
 ## 6. Un ejemplo de punta a punta
 
-La config de `pruebas/v2/6-planner/wrf-dmc-2meses.v2.yaml`:
+La config de `pruebas/v2/6-planner/wrf-dmc-2meses.v2.yaml` (borrada; `pruebas/wrf-dmc/wrf-dmc.v2.yaml`
+es la misma familia):
 
 - dos gráficos, `mensual` y `anual`, de tipo `timeseries`;
 - `compare: [DMC, WRF]`, `where: prueba` (3 estaciones),

@@ -8,9 +8,9 @@ import xarray as xr
 
 from ClimateGraph.data.forms import Grid, Obs
 from ClimateGraph.utils.dataset_utils import _record
+from ClimateGraph.utils.resample_engine import get_engine
 
 from ._common import grid_cell_size
-from .neighbours import neighbours
 
 
 def _period_alias(freq: str) -> str:
@@ -48,7 +48,7 @@ def bin_rows(
     radius = radius if radius is not None else grid_cell_size(grid)
     shape = grid.ds["latitude"].shape
     n_cells = int(np.prod(shape))
-    cell = neighbours(grid.geometry, rows.geometry, radius, 1)[0][:, 0]
+    cell = get_engine().nearest(grid.geometry, rows.geometry, radius)
     bins = (
         pd.Series(rows.ds["time"].values)
         .dt.to_period(_period_alias(freq))

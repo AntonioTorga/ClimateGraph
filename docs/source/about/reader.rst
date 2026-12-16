@@ -6,12 +6,15 @@ Reader
 Purpose
 -------
 
-A reader turns files on disk into an :class:`xarray.Dataset`. It is the other
-half of :doc:`data` — where ``Data`` abstracts *what a dataset is*, a reader
-handles *how this particular format and file layout is read*.
+A reader turns files on disk into an :class:`xarray.Dataset` in the layout of one
+form (see :doc:`data`). Where a ``Source`` says *which* files and variables, the
+reader handles *how this format and file layout is read*.
 
-Readers are registered per topology, because a reader name is only meaningful
-inside one.
+Each reader declares a ``topology``, which decides the form it reads into:
+``RegularGrid`` → ``Grid``, ``PointSurface`` → ``Points``, ``Obs`` → ``Obs``. A
+control file names readers alone (``reader: wrf``); the form follows.
+
+:doc:`../reference/datasets` lists the files each reader accepts.
 
 The lifecycle
 -------------
@@ -33,43 +36,67 @@ overrides ``read`` itself.
         ↓
    _postprocess        whole-dataset adjustments
         ↓
-   _finalize           spec-driven transforms, runs for every reader
+   _finalize           time offset, operations, reduce, optional save
 
-The two load modes differ only in **who drives the per-file loop**. In safe mode
-xarray's ``open_mfdataset`` does it and calls the per-file hooks through its
-``preprocess`` argument; in unsafe mode the reader loops itself and joins the
-pieces. The same per-file hooks run either way.
-There is nothing really safe or unsafe in either way, this is going to be renamed eventually,
-but it's just a way of providing two paths for file reading.
+The two load modes differ only in **who drives the per-file loop**. In ``safe``
+mode xarray's ``open_mfdataset`` does it and calls the per-file hooks through its
+``preprocess`` argument; in ``unsafe`` mode the reader loops itself and joins the
+pieces. The same per-file hooks run either way. The names say nothing about safety
+and will change.
 
-``_finalize`` centralizes final operations over the resulting xr.Dataset:
-time offsets, arithmetic operations, dimension reduction and the optional save.
-It runs for every reader regardless of which hooks a subclass overrode.
+``_finalize`` runs for every reader, whichever hooks a subclass overrode.
+
+Before reading: file time spans
+-------------------------------
+
+:meth:`~ClimateGraph.reader.Reader.file_time_spans` returns the first and last time
+each file holds, without reading its data. ``Source.files`` uses it to open only the
+files that meet a plot's ``when``. ``wrf`` and ``chimere`` read it from the file
+names; ``defaultgrid`` reads each file's time variable alone. A reader that cannot
+tell cheaply returns None, and that file is read whatever period is asked for.
+
+Options
+-------
+
+Each reader declares the options it takes as a nested ``Options`` model.
+A source's ``read:`` is validated against it, so a misspelt option is an error
+naming the reader.
+
+.. code-block:: python
+
+   class MobileCSVReader(Reader):
+       class Options(Reader.Options):
+           time_col: str = "time"
+           lat_col: str | None = None
+           lon_col: str | None = None
+           start_col: str | None = None
+           end_col: str | None = None
+
+``Reader.Options`` holds what every reader takes: ``time_offset``, ``chunks``,
+``open_engine``, ``rename``, ``load_mode``, ``save_to``.
 
 ReadSpec
 --------
 
-:class:`~ClimateGraph.reader.reader.reader.ReadSpec` is the bundle of everything
-a read needs: the paths, the variable declarations, the load mode, the cache
-directory, the engine and a free-form ``extras`` dict carrying reader-specific
-options from the control file.
+:class:`~ClimateGraph.reader.reader.reader.ReadSpec` is the bundle of everything a
+read needs: the paths, the variable declarations, the load mode, the engine, and an
+``extras`` dict with the options and the source's ``reduce`` and station table.
+``Source.ingest`` builds it.
 
-It is passed to every hook. That is what keeps the hook signatures stable. So a
-subclass that needs some new piece of configuration reads it off the spec rather
-than requiring a new parameter threaded through the lifecycle.
+It is passed to every hook, which keeps the hook signatures stable: a subclass that
+needs a new piece of configuration reads it off the spec.
 
 The reader families
 -------------------
 
-There usually is a default reader for any kind of topology, so other readers can skip implementing topology-wide logic
+**Grid**: :class:`~ClimateGraph.reader.reader.regular_grid.default.DefaultRegularGridReader`
+(``defaultgrid``) is the base; ``wrf`` and ``chimere`` specialise it for those model
+outputs.
 
-**Regular grid** — :class:`~ClimateGraph.reader.reader.regular_grid.default.DefaultRegularGridReader`
-is the base; ``Wrf`` and ``Chimere`` specialise it for those model outputs.
-
-**Point surface** — :class:`~ClimateGraph.reader.reader.point_surface.default.DefaultPointSurfaceReader`
-is the base for NetCDF station data, with ``DMC`` and ``SINCA`` as the network-specific
-readers. ``CSVPointSurfaceReader`` extends it for tabular data, and the three
-layout readers extend *that*, each differing only in how the files are arranged:
+**Stations**: :class:`~ClimateGraph.reader.reader.point_surface.default.DefaultPointSurfaceReader`
+(``defaultpointsurface``) is the base for NetCDF station data, with ``dmc`` and
+``sinca`` as thin subclasses. ``CSVPointSurfaceReader`` extends it for tables, and
+three layout readers extend *that*, differing only in how the files are arranged:
 
 .. list-table::
    :header-rows: 1
@@ -80,18 +107,21 @@ layout readers extend *that*, each differing only in how the files are arranged:
    * - ``station-per-file``
      - One file per station
    * - ``single-file``
-     - One file containing every station
+     - One file holding every station
    * - ``variable-per-file``
      - One file per variable
 
-The CSV readers generally need a metadata file supplying station coordinates,
+The CSV readers need a station table (``sites:``) for the stations' coordinates,
 since a table of values alone carries no geometry.
+
+**Rows**: ``mobile-csv`` reads CSVs with one row per measurement, each with its time
+and place, and optionally the period it covers.
 
 Adding a reader
 ---------------
 
-Subclass the default for the topology, declare ``topology`` and any
-``type_aliases``, and override only the hooks that differ:
+Subclass the closest reader, declare ``topology``, ``type_aliases`` and any
+``Options``, and override only the hooks that differ:
 
 .. code-block:: python
 
@@ -99,9 +129,13 @@ Subclass the default for the topology, declare ``topology`` and any
        topology = "RegularGrid"
        type_aliases = ["my-reader"]
 
+       class Options(DefaultRegularGridReader.Options):
+           level_name: str = "lev"
+
+       @classmethod
        def _preprocess(cls, ds, spec):
            ...
 
 Registration happens on class definition, and ``__init_subclass__`` enforces that
 every reader declares a topology. The name becomes usable as ``reader:`` in a
-control file immediately.
+control file at once.

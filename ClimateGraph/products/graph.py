@@ -64,11 +64,3 @@ class Graph:
                 seen.add(k)
                 stack.extend(self.nodes[k].inputs)
         return [k for k in self.nodes if k in seen]
-
-    def consumers(self) -> dict[str, int]:
-        """How many nodes use each node's result."""
-        counts = dict.fromkeys(self.nodes, 0)
-        for node in self.nodes.values():
-            for key in node.inputs:
-                counts[key] += 1
-        return counts

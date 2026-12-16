@@ -8,26 +8,14 @@ from ClimateGraph.utils.dataset_utils import (
     change_unit,
     dim_reduction,
     drop_nan_points,
-    time_resampling,
 )
-from ClimateGraph.utils.general_utils import ReductionMethodEnum, TimeUnitEnum
+from ClimateGraph.utils.general_utils import TimeUnitEnum
 
 RESAMPLEABLE = [u for u in TimeUnitEnum if u.freq is not None]
 BUCKETS_ONLY = [u for u in TimeUnitEnum if u.freq is None]
 
 
 class TestHistory:
-    def test_time_resampling_interval_records(self, regular_grid_dataset):
-        result = time_resampling(
-            regular_grid_dataset, time_interval="2/1/2019 - 4/1/2019"
-        )
-        assert "history" in result.attrs
-        assert any("selected time interval" in e for e in result.attrs["history"])
-
-    def test_time_resampling_timestep_records(self, regular_grid_dataset):
-        result = time_resampling(regular_grid_dataset, timestep="2D")
-        assert any("resampled time to 2D" in e for e in result.attrs["history"])
-
     def test_change_unit_records(self):
         import numpy as np
 
@@ -43,13 +31,6 @@ class TestHistory:
         out = apply_operation("*2", {"x": xa})
         assert "history" in out.attrs
         assert any("computed:" in e for e in out.attrs["history"])
-
-    def test_resample_vars_records(self, regular_grid_data, point_surface_data):
-        result = point_surface_data.resample_vars(
-            regular_grid_data, "Temperatura", radius_of_influence=500_000
-        )
-        assert "history" in result.attrs
-        assert any("spatially resampled" in e for e in result.attrs["history"])
 
 
 class TestDimReduction:
@@ -83,36 +64,8 @@ class TestDimReduction:
         result = dim_reduction(ds, {"z": {"method": "isel", "value": 0}}, name="test")
         assert any("selected z=0" in e for e in result.attrs["history"])
 
-    def test_get_var_with_dim_reduce(self, regular_grid_data):
-        xa = regular_grid_data.get_var("Temperatura")
-        assert "y" in xa.dims and "x" in xa.dims
-        xa_reduced = regular_grid_data.get_var(
-            "Temperatura", dim_reduce={"y": {"method": "isel", "value": 0}}
-        )
-        assert "y" not in xa_reduced.dims
-        assert "x" in xa_reduced.dims
 
-
-class TestTimeResampling:
-    def test_time_interval_slices(self, regular_grid_dataset):
-        sliced = time_resampling(
-            regular_grid_dataset, time_interval="2/1/2019 - 4/1/2019"
-        )
-        assert sliced.sizes["time"] == 3
-        assert str(sliced["time"].values[0])[:10] == "2019-01-02"
-
-    def test_timestep_resamples_with_default_mean(self, regular_grid_dataset):
-        # Default is mean; daily → 2-daily should halve the steps.
-        result = time_resampling(regular_grid_dataset, timestep="2D")
-        assert result.sizes["time"] == 3
-
-    def test_timestep_accepts_the_enum_not_just_a_string(self, regular_grid_dataset):
-        # What a parsed control file actually supplies. pandas resolves common
-        # aliases from a cache that tolerates a str subclass and type-checks
-        # strictly otherwise, so passing the member worked only by alias.
-        result = time_resampling(regular_grid_dataset, timestep=TimeUnitEnum.day)
-        assert result.sizes["time"] == regular_grid_dataset.sizes["time"]
-
+class TestTimeUnits:
     @pytest.mark.parametrize("unit", RESAMPLEABLE)
     def test_every_resampleable_unit_is_a_valid_pandas_frequency(self, unit):
         # "Q" and "Y" were removed in pandas 3.0 in favour of "QE"/"YE", so a
@@ -122,27 +75,6 @@ class TestTimeResampling:
     @pytest.mark.parametrize("unit", BUCKETS_ONLY)
     def test_a_bucket_only_unit_is_not_offered_as_a_frequency(self, unit):
         assert unit.freq is None
-
-    def test_period_start_timestep_labels_bucket_start(self, regular_grid_dataset):
-        result = time_resampling(regular_grid_dataset, timestep=TimeUnitEnum.month)
-        first = regular_grid_dataset["time"].values[0]
-        assert result["time"].values[0] == first.astype("datetime64[M]")
-
-    def test_timestep_with_min_reduction(self, regular_grid_dataset):
-        result = time_resampling(
-            regular_grid_dataset,
-            timestep="2D",
-            reduction_method=ReductionMethodEnum.min,
-        )
-        # Each 2-day bucket should equal the per-bucket min — verify on Temperatura
-        baseline = (
-            regular_grid_dataset["Temperatura"].resample(time="2D").reduce(np.nanmin)
-        )
-        xr.testing.assert_allclose(result["Temperatura"], baseline)
-
-    def test_none_args_is_identity(self, regular_grid_dataset):
-        result = time_resampling(regular_grid_dataset)
-        xr.testing.assert_identical(result, regular_grid_dataset)
 
 
 class TestChangeUnit:

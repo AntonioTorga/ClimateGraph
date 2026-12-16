@@ -1,6 +1,6 @@
 """Geographic maths on coordinate arrays.
 
-Grid geometry and map extents, kept apart from the drawing code that uses
+Grid geometry, distances and map extents, kept apart from the code that uses
 them.
 """
 
@@ -74,3 +74,23 @@ def pad_extent(
         lat_min - lat_pad,
         lat_max + lat_pad,
     )
+
+
+def great_circle(lat1, lon1, lat2, lon2) -> np.ndarray:
+    """Metres between two sets of places, element-wise."""
+    lat1, lon1, lat2, lon2 = (
+        np.radians(np.asarray(v, dtype=float)) for v in (lat1, lon1, lat2, lon2)
+    )
+    a = (
+        np.sin((lat2 - lat1) / 2) ** 2
+        + np.cos(lat1) * np.cos(lat2) * np.sin((lon2 - lon1) / 2) ** 2
+    )
+    return 2 * EARTH_RADIUS_M * np.arcsin(np.sqrt(a))
+
+
+def cell_size(lats: np.ndarray, lons: np.ndarray) -> float:
+    """The typical distance between neighbouring cells of a 2-D grid, in metres."""
+    along_x = great_circle(lats[:, :-1], lons[:, :-1], lats[:, 1:], lons[:, 1:])
+    along_y = great_circle(lats[:-1, :], lons[:-1, :], lats[1:, :], lons[1:, :])
+    sizes = np.concatenate([along_x.ravel(), along_y.ravel()])
+    return float(np.nanmedian(sizes)) if sizes.size else np.nan

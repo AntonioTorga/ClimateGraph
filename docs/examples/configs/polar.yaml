@@ -8,76 +8,53 @@
 # Zero sits at the top and the angle winds clockwise unless `zero:` and
 # `direction:` say otherwise. `zero` takes top/right/bottom/left or a
 # compass point, whichever reads better for the axis.
-analysis:
-  output_path: "./docs/examples/output"
+environment:
+  output: ../output/polar      # relative to this file
+  figure: {format: png, dpi: 110}
 
-data:
+variables:
+  PM25: ug/m**3
+  WS: m/s
+  WD: degree
+
+sources:
   STATIONS:
-    path: "./docs/examples/data/stations.nc"
-    topology: PointSurface
     reader: defaultpointsurface
+    path: ../data/stations.nc
     vars:
-      PM25: {name: pm25, unit: "ug/m**3"}
-      WS:   {name: ws, unit: "m/s"}
-      WD:   {name: wd, unit: "degree"}
+      PM25: pm25 [ug/m**3]
+      WS: ws [m/s]
+      WD: wd [degree]
 
 plots:
-  # The daily cycle wrapped into a clock: midnight at the top, hours clockwise.
-  daily-clock:
+  defaults:
     type: custom
     projection: polar
+    when: 2021-06-01 .. 2021-06-14
+    vars: [PM25]
+    style: {figsize: [6, 6]}
+
+  # The daily cycle wrapped into a clock: midnight at the top, hours clockwise.
+  daily-clock:
     angular: {cycle: hour}
-    time: "1/6/2021 - 14/6/2021"
-    vars: {PM25: "ug/m**3"}
-    title: "PM2.5 by hour of day"
-    figsize: [6, 6]
-    dpi: 110
-    format: png
-    subplots:
-      - type: series
-        dataset: STATIONS
-        x: time
-        label: Observations
-        color: "tab:red"
+    title: PM2.5 by hour of day
+    layers:
+      - {type: series, source: STATIONS, x: time, label: Observations, style: {color: tab:red}}
 
   # The weekly cycle. `x` names a coordinate, so any angle has to come from
   # one; an angle taken from a *variable* (wind direction) needs `rose`.
   weekly-clock:
-
-    type: custom
-    projection: polar
     angular: {cycle: weekday}
-    time: "1/6/2021 - 14/6/2021"
-    vars: {PM25: "ug/m**3"}
-    title: "PM2.5 by day of week"
-    figsize: [6, 6]
     grid: true
-    dpi: 110
-    format: png
-    subplots:
-      - type: series
-        dataset: STATIONS
-        x: time
-        label: Observations
-        color: "tab:blue"
+    title: PM2.5 by day of week
+    layers:
+      - {type: series, source: STATIONS, x: time, label: Observations, style: {color: tab:blue}}
 
   # A pollution rose. `angle` and `radius` name variables, not coordinates, so
   # the samples are binned rather than drawn against an axis. `period: 360`
   # labels the angle with compass points.
   pollution-rose:
-    type: custom
-    projection: polar
     angular: {period: 360}
-    time: "1/6/2021 - 14/6/2021"
-    vars: {PM25: "ug/m**3"}
-    title: "PM2.5 by wind direction and speed"
-    figsize: [6, 6]
-    dpi: 110
-    format: png
-    subplots:
-      - type: rose
-        dataset: STATIONS
-        angle: WD
-        radius: WS
-        angle_bins: 16
-        radius_bins: 5
+    title: PM2.5 by wind direction and speed
+    layers:
+      - {type: rose, source: STATIONS, angle: WD, radius: WS, angle_bins: 16, radius_bins: 5}

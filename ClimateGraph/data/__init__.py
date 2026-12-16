@@ -1,7 +1,6 @@
-"""Dataset abstraction and the topologies it supports."""
+"""Sources and the forms they read into: Grid, Points, Obs."""
 
-from .data import Data
-from .point_surface import PointSurface
-from .regular_grid import RegularGrid
+from .forms import Grid, Obs, Points
+from .source import Source
 
-__all__ = ["Data", "PointSurface", "RegularGrid"]
+__all__ = ["Grid", "Obs", "Points", "Source"]

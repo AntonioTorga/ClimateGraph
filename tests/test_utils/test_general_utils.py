@@ -17,7 +17,6 @@ from ClimateGraph.utils.general_utils import (
     interval_stamp,
     manage_path,
     manage_time_interval,
-    normalize_time,
     resampleable,
     to_angular,
 )
@@ -78,18 +77,6 @@ class TestManageTimeInterval:
         # dateutil.parser.parse raises ParserError (a ValueError subclass) on garbage.
         with pytest.raises(ValueError):
             manage_time_interval("not-a-date - also-not")
-
-
-class TestNormalizeTime:
-    def test_none_becomes_single_none_entry(self):
-        assert normalize_time(None) == [None]
-
-    def test_single_string_becomes_one_element_list(self):
-        assert normalize_time("1/1/2019 - 1/2/2019") == ["1/1/2019 - 1/2/2019"]
-
-    def test_list_passes_through_unchanged(self):
-        entries = ["1/1/2019 - 1/2/2019", "1/3/2019 - 1/4/2019"]
-        assert normalize_time(entries) is entries
 
 
 class TestManagePath:
@@ -259,38 +246,6 @@ class _Fan(ExpandableModel):
     unrelated: str = "fixed"
 
 
-class _Mapped(ExpandableModel):
-    """The name-to-unit mapping case."""
-
-    expands = ("vars",)
-
-    vars: str | list[str] | dict[str, str] | None = None
-
-
-class _Gated(ExpandableModel):
-    """An axis that only fans out on request, like a domain's one_for_each."""
-
-    expands = ("values",)
-
-    values: str | list[str] | None = None
-    one_for_each: bool = False
-
-    def expansion_gate(self, field):
-        return self.one_for_each
-
-
-class _Computed(ExpandableModel):
-    """An axis whose values come from elsewhere, like a Points domain."""
-
-    expands = ("chosen",)
-
-    chosen: str | None = None
-    points: list[str] = []
-
-    def expansion_values(self, field):
-        return list(self.points)
-
-
 class TestExpand:
     def test_no_axes_yields_the_model_itself(self):
         class _Plain(ExpandableModel):
@@ -331,26 +286,6 @@ class TestExpand:
         results = expand(_Fan(alpha=[]))
         assert len(results) == 1
         assert results[0][1].alpha == []
-
-    def test_mapping_keeps_its_unit_and_names_its_key(self):
-        results = expand(_Mapped(vars={"PM25": "ug/m**3", "NO2": "ppb"}))
-        assert [copy.vars for _, copy in results] == [
-            {"PM25": "ug/m**3"},
-            {"NO2": "ppb"},
-        ]
-        assert [slots["vars"] for slots, _ in results] == ["PM25", "NO2"]
-
-    def test_closed_gate_suppresses_the_axis(self):
-        grouped = expand(_Gated(values=["a", "b"], one_for_each=False))
-        assert len(grouped) == 1
-        assert grouped[0][1].values == ["a", "b"]
-
-        each = expand(_Gated(values=["a", "b"], one_for_each=True))
-        assert [copy.values for _, copy in each] == ["a", "b"]
-
-    def test_values_may_come_from_elsewhere(self):
-        results = expand(_Computed(points=["centro", "sur"]))
-        assert [copy.chosen for _, copy in results] == ["centro", "sur"]
 
     def test_copies_are_independent_of_the_original(self):
         original = _Fan(alpha=["a", "b"])

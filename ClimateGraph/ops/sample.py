@@ -12,19 +12,15 @@ import xarray as xr
 
 from ClimateGraph.data.forms import Form, Grid, Obs, Points
 from ClimateGraph.utils.dataset_utils import _record
+from ClimateGraph.utils.resample_engine import get_engine
 
 from ._common import (
     collapse,
     coords_on,
-    drop_cell_coords,
     grid_cell_size,
     stacked,
     time_step,
 )
-from .neighbours import neighbours
-
-# Neighbours a gaussian sample weighs.
-GAUSSIAN_NEIGHBOURS = 8
 
 
 def sample_at(
@@ -94,44 +90,21 @@ def _grid_radius(grid: Grid, radius: float | None) -> float:
     return radius if radius is not None else 1.5 * grid_cell_size(grid)
 
 
-def _weights(index, distance, method, sigma, grid):
-    if method == "nearest":
-        return None
-    if method != "gaussian":
-        raise ValueError(
-            f"unknown sampling method {method!r}; use nearest or gaussian."
-        )
-    sigma = sigma if sigma is not None else grid_cell_size(grid)
-    return np.where(index >= 0, np.exp(-(distance**2) / (2 * sigma**2)), 0.0)
-
-
-def _pick(field: xr.DataArray, index, weights, dim: str, **time_index) -> xr.DataArray:
-    """Values of a stacked grid field at the neighbour indices, one per place along ``dim``."""
-    if weights is None:
-        picked = field.isel(
-            cell=xr.DataArray(np.maximum(index[:, 0], 0), dims=dim), **time_index
-        )
-        return picked.where(xr.DataArray(index[:, 0] >= 0, dims=dim))
-    near = field.isel(
-        cell=xr.DataArray(np.maximum(index, 0), dims=(dim, "near")), **time_index
-    )
-    w = xr.DataArray(weights, dims=(dim, "near")).where(near.notnull(), 0.0)
-    total = w.sum("near")
-    return ((near.fillna(0.0) * w).sum("near") / total).where(total > 0)
+def _grid_neighbours(grid: Grid, places: Form, radius, method, sigma):
+    """The grid cells near each place and their weights; sigma defaults to one cell."""
+    if method == "gaussian" and sigma is None:
+        sigma = grid_cell_size(grid)
+    return get_engine().weighted(grid.geometry, places.geometry, radius, method, sigma)
 
 
 def _grid_at_places(
     grid: Grid, points: Points, dim: str, radius, method, sigma
 ) -> Points:
     radius = _grid_radius(grid, radius)
-    k = 1 if method == "nearest" else GAUSSIAN_NEIGHBOURS
-    index, distance = neighbours(
-        grid.geometry, points.geometry, radius, k, capped=k > 1
-    )
-    weights = _weights(index, distance, method, sigma, grid)
+    index, weights = _grid_neighbours(grid, points, radius, method, sigma)
     data = {}
     for var in grid.variables:
-        picked = drop_cell_coords(_pick(stacked(grid.ds[var]), index, weights, dim))
+        picked = get_engine().gather(stacked(grid.ds[var]), index, weights, dims=(dim,))
         picked.attrs = dict(grid.ds[var].attrs)
         data[var] = picked
     ds = xr.Dataset(data, attrs=dict(grid.ds.attrs)).assign_coords(
@@ -165,9 +138,7 @@ def _nearest_times(times, row_times, dt):
 
 def _grid_at_rows(grid: Grid, rows: Obs, radius, method, sigma, dt, aggregate) -> Obs:
     radius = _grid_radius(grid, radius)
-    k = 1 if method == "nearest" else GAUSSIAN_NEIGHBOURS
-    index, distance = neighbours(grid.geometry, rows.geometry, radius, k, capped=k > 1)
-    weights = _weights(index, distance, method, sigma, grid)
+    index, weights = _grid_neighbours(grid, rows, radius, method, sigma)
     row_coords = coords_on(rows.ds, {"obs", "bnds"})
     data = {}
     timed = "time" in grid.ds.dims
@@ -175,19 +146,23 @@ def _grid_at_rows(grid: Grid, rows: Obs, radius, method, sigma, dt, aggregate) -
     for var in grid.variables:
         field = stacked(grid.ds[var])
         if not timed:
-            picked = _pick(field, index, weights, "obs")
+            picked = get_engine().gather(field, index, weights, dims=("obs",))
         elif rows.periods is None:
             step = dt if dt is not None else (time_step(times) or pd.Timedelta(0)) / 2
             position, close = _nearest_times(times, rows.ds["time"].values, step)
-            picked = _pick(
-                field, index, weights, "obs", time=xr.DataArray(position, dims="obs")
+            picked = get_engine().gather(
+                field,
+                index,
+                weights,
+                dims=("obs",),
+                time=xr.DataArray(position, dims="obs"),
             )
             picked = picked.where(xr.DataArray(close, dims="obs"))
         else:
             picked = _over_periods(
                 field, index, weights, times, rows, aggregate.get(var, "mean")
             )
-        picked = drop_cell_coords(picked).drop_vars("time", errors="ignore")
+        picked = picked.drop_vars("time", errors="ignore")
         picked.attrs = dict(grid.ds[var].attrs)
         data[var] = picked
     ds = xr.Dataset(data, attrs=dict(grid.ds.attrs)).assign_coords(row_coords)
@@ -201,8 +176,10 @@ def _grid_at_rows(grid: Grid, rows: Obs, radius, method, sigma, dt, aggregate) -
 def _over_periods(field, index, weights, times, rows, method) -> xr.DataArray:
     """Each row's value: the grid at its place, collapsed over the row's own period."""
     starts, ends = rows.periods
-    at_place = drop_cell_coords(_pick(field, index, weights, "obs")).transpose(
-        "obs", "time", ...
+    at_place = (
+        get_engine()
+        .gather(field, index, weights, dims=("obs",))
+        .transpose("obs", "time", ...)
     )
     values = np.asarray(at_place.values)
     out = np.full((values.shape[0], *values.shape[2:]), np.nan)
@@ -227,7 +204,7 @@ def _stations_at_rows(stations: Points, rows: Obs, radius, dt, aggregate) -> Obs
             "(start_col/end_col); over a ±dt window the total would depend on dt."
         )
     k = min(stations.ds.sizes["site"], 16)
-    index, _ = neighbours(stations.geometry, rows.geometry, radius, k)
+    index, _ = get_engine().neighbours(stations.geometry, rows.geometry, radius, k)
     ordered = stations.ds.sortby("time")
     times = ordered["time"].values
     row_times = rows.ds["time"].values
@@ -271,15 +248,11 @@ def _stations_at_stations(source: Points, support: Points, radius) -> Points:
         raise ValueError(
             f"say how far a station of {source.name} may be from one of {support.name}: match.radius."
         )
-    index, _ = neighbours(source.geometry, support.geometry, radius, 1)
+    index, _ = get_engine().neighbours(source.geometry, support.geometry, radius, 1)
     data = {}
     for var in source.variables:
-        picked = source.ds[var].isel(
-            site=xr.DataArray(np.maximum(index[:, 0], 0), dims="site")
-        )
-        picked = picked.where(xr.DataArray(index[:, 0] >= 0, dims="site"))
-        picked = picked.drop_vars(
-            [c for c in picked.coords if "site" in picked[c].dims], errors="ignore"
+        picked = get_engine().gather(
+            source.ds[var], index, along="site", dims=("site",)
         )
         picked.attrs = dict(source.ds[var].attrs)
         data[var] = picked

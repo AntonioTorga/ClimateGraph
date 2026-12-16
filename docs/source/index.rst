@@ -2,31 +2,37 @@ ClimateGraph
 ============
 
 **ClimateGraph** is a modular Python framework for **reading**, **transforming** and
-**visualizing** **climate and environmental data** from multiple sources and multiple topologies.
+**visualizing** **climate and environmental data**: model output on a grid, networks of
+monitoring stations, and mobile measurements.
 
-A single control file (a mapping file, can be YAML or JSON) declares *what data to read*, *how to subset it in
-space and time*, and *what to plot from it*. ClimateGraph resolves the rest: it loads each dataset
-lazily through a topology-source-appropriate reader, resamples between grids and station
-networks where a comparison requires it, and writes the figures out.
+A single control file (YAML or JSON) declares *what data exists*, *which places and
+periods to look at*, and *what to draw*. ClimateGraph reads only what the figures ask
+for, brings the sources it compares to one support (a grid is sampled at the stations
+or along a route), saves every step in a cache, and writes the figures out.
 
 .. code-block:: yaml
 
-   analysis:
-     output_path: "./results/run1"
+   environment:
+     output: ./results/run1
 
-   data:
+   variables:
+     PM25: ug/m**3
+
+   sources:
      STATIONS:
-       path: "./data/sinca-network-2021.nc"
-       topology: PointSurface
-       reader: sinca
-       vars: {PM25: {name: pm25, unit: "ug/m**3"}}
+       reader: defaultpointsurface
+       path: ./data/stations.nc
+       vars: {PM25: "pm25 [ug/m**3]"}
+     MODEL:
+       reader: defaultgrid
+       path: ./data/model.nc
+       vars: {PM25: "pm25 [ug/m**3]"}
 
    plots:
      pm25_series:
        type: timeseries
-       data: STATIONS
-       time: "1/6/2021 - 30/6/2021"
-       vars: {PM25: "ug/m**3"}
+       compare: [STATIONS, MODEL]
+       when: 2021-06-01 .. 2021-06-10
 
 .. code-block:: console
 
@@ -52,6 +58,7 @@ produced it.
    :caption: About ClimateGraph
 
    reference/control-file
+   reference/datasets
    about/overview
    about/credits
 

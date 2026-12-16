@@ -47,42 +47,33 @@ plots:
 """
 
 
-@pytest.mark.slow
-def test_run_command(tmp_path):
-    f = tmp_path / "config.yaml"
-    f.write_text(SAMPLE_YAML)
-
-    result = runner.invoke(app, ["run", str(f)])
-    print(result.stdout)
-    assert result.exit_code == 0
-
-
 def test_run_command_nonexistent_file():
     result = runner.invoke(app, ["run", "nonexistent.yaml"])
     assert result.exit_code != 0
 
 
-def test_debug_flag_passed_through(tmp_path):
+def test_run_refuses_a_v1_file_and_points_to_migrate(tmp_path):
+    f = tmp_path / "config.yaml"
+    f.write_text(SAMPLE_YAML)
+    result = runner.invoke(app, ["run", str(f)])
+    assert result.exit_code == 1
+    assert "ClimateGraph migrate" in result.output
+
+
+@pytest.mark.parametrize("flag, debug", [(["--debug"], True), ([], False)])
+def test_debug_flag_passed_through(tmp_path, flag, debug):
     f = tmp_path / "config.yaml"
     f.write_text(SAMPLE_YAML)
 
     with patch("ClimateGraph.cli.AppKernel.run") as mock_run:
-        result = runner.invoke(app, ["run", str(f), "--debug"])
+        result = runner.invoke(app, ["run", str(f), *flag])
         assert result.exit_code == 0
         mock_run.assert_called_once_with(
-            f.resolve(), debug_override=True, verbose_override=False
-        )
-
-
-def test_debug_flag_omitted_defaults_false(tmp_path):
-    f = tmp_path / "config.yaml"
-    f.write_text(SAMPLE_YAML)
-
-    with patch("ClimateGraph.cli.AppKernel.run") as mock_run:
-        result = runner.invoke(app, ["run", str(f)])
-        assert result.exit_code == 0
-        mock_run.assert_called_once_with(
-            f.resolve(), debug_override=False, verbose_override=False
+            f.resolve(),
+            debug_override=debug,
+            verbose_override=False,
+            mode="run",
+            force=False,
         )
 
 
@@ -208,4 +199,4 @@ class TestCache:
         f.write_text(SAMPLE_YAML)
         result = runner.invoke(app, ["process", str(f)])
         assert result.exit_code == 1
-        assert "takes a v2 control file" in result.output
+        assert "ClimateGraph migrate" in result.output

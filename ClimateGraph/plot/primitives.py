@@ -1,4 +1,4 @@
-"""The concrete primitives and their subplot config models."""
+"""The concrete primitives and their layer config models."""
 
 from enum import Enum
 from itertools import pairwise
@@ -48,12 +48,12 @@ def _quiver(ax, xv, yv, u, v, cfg, style):
 
 
 class SubplotConfig(BaseModel):
-    """Shared config for every primitive subplot.
+    """Shared config for every layer of a ``custom`` plot.
 
-    Flattened (not nested) so a ``subplots:`` entry reads naturally in YAML —
-    ``type: contourf`` sits next to ``dataset:``/``x:``/``y:`` directly. Extra
-    keys are allowed so matplotlib styling (color, linewidth, alpha, ...) flows
-    straight through to the primitive's draw call via ``model_extra``.
+    Flattened (not nested) so a ``layers:`` entry reads naturally in YAML:
+    ``type: contourf`` sits next to ``source:``/``x:``/``y:`` directly. The
+    control-file schema (:mod:`ClimateGraph.config.plots`) adds the v2
+    spellings (``source``, ``reduce``, ``style``) and refuses unknown keys.
     """
 
     model_config = ConfigDict(extra="allow")
@@ -69,9 +69,9 @@ class SubplotConfig(BaseModel):
     var: str | None = None
     x: str | None = None
     y: str | None = None
-    # Wins over the plot-level `time` for this subplot alone, so two windows can
-    # overlay on one figure. None follows the plot's time iteration.
-    time: str | None = None
+    # Wins over the plot's `when` for this layer alone, so two windows can
+    # overlay on one figure. None follows the plot's periods.
+    when: str | None = None
     # A layer's entries win over the plot-level ones, including the '*' entry
     # that says how to collapse what is left over.
     dim_reduce: dict[str, str | dict] | None = None
@@ -88,19 +88,19 @@ class SubplotConfig(BaseModel):
 
     @model_validator(mode="after")
     def _check_dataset_is_resolvable(self):
-        """Every variable this layer draws must come from a named dataset."""
+        """Every variable this layer draws must come from a named source."""
         roles = Primitive.get_primitive_class(self.type).required_vars(self)
         unresolved = sorted(role for role, ref in roles.items() if ref[0] is None)
         if unresolved:
             raise ValueError(
-                f"{self.type!r} subplot: role(s) {unresolved} name no dataset. "
-                "Set 'dataset:' on the subplot or qualify them as "
-                "'DATASET::VAR'."
+                f"{self.type!r} layer: role(s) {unresolved} name no source. "
+                "Set 'source:' on the layer or qualify them as "
+                "'SOURCE::VAR'."
             )
         if not roles and self.dataset is None:
             raise ValueError(
-                f"{self.type!r} subplot needs a 'dataset:', or a var written "
-                "as 'DATASET::VAR'."
+                f"{self.type!r} layer needs a 'source:', or a var written "
+                "as 'SOURCE::VAR'."
             )
         return self
 
@@ -110,8 +110,8 @@ class SubplotConfig(BaseModel):
         missing = sorted(c for c in self.required_coords if getattr(self, c) is None)
         if missing:
             raise ValueError(
-                f"{self.type!r} subplot requires coordinate role(s) {missing} "
-                f"(set them under the subplot, e.g. x:/y:)."
+                f"{self.type!r} layer requires coordinate role(s) {missing} "
+                f"(set them on the layer, e.g. x:/y:)."
             )
         return self
 
@@ -179,17 +179,17 @@ class BandConfig(SubplotConfig):
 
         if has_edges and self.spread is not None:
             raise ValueError(
-                f"{self.type!r} subplot: give either 'lower'/'upper' or "
+                f"{self.type!r} layer: give either 'lower'/'upper' or "
                 "'spread', not both."
             )
         if partial:
             raise ValueError(
-                f"{self.type!r} subplot needs both 'lower' and 'upper'. Got "
+                f"{self.type!r} layer needs both 'lower' and 'upper'. Got "
                 f"{sorted(k for k, v in edges.items() if v is not None)}."
             )
         if not has_edges and self.spread is None:
             raise ValueError(
-                f"{self.type!r} subplot needs 'lower' and 'upper', or "
+                f"{self.type!r} layer needs 'lower' and 'upper', or "
                 "'spread' to derive them from one variable."
             )
         return self
@@ -472,7 +472,7 @@ class ArrowsConfig(SubplotConfig):
 
         if has_components and has_polar:
             raise ValueError(
-                f"{self.type!r} subplot: give either 'u'/'v' or "
+                f"{self.type!r} layer: give either 'u'/'v' or "
                 "'speed'/'direction', not both."
             )
         if not has_components and not has_polar:
@@ -482,7 +482,7 @@ class ArrowsConfig(SubplotConfig):
                 if value is not None
             )
             raise ValueError(
-                f"{self.type!r} subplot needs a complete pair of variables — "
+                f"{self.type!r} layer needs a complete pair of variables — "
                 f"'u' and 'v', or 'speed' and 'direction'. Got {given or 'none'}."
             )
         return self

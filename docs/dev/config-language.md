@@ -6,7 +6,8 @@ escueta de **definir** lo necesario para obtener un resultado.
 
 Fuentes: lectura completa de `control_model.py`, readers, dominios, los seis
 tipos de gráfico, primitivas y decoraciones, `appkernel.py` y `cli.py`; y las 14
-configs de `pruebas/`, las de `test_data/configs/` y las de `docs/examples/`.
+configs de `pruebas/` (borradas en diciembre de 2026), las de `test_data/configs/` y las de
+`docs/examples/` (hoy en v2; las v1 quedan en `test_data/configs/examples-v1/`).
 
 ---
 
@@ -287,7 +288,7 @@ Detalles que hacen la diferencia:
   gráfico, cosa que un `defaults` en la raíz no podría (no sabe a quién alimenta).
   Un futuro `statistics` trae los suyos.
 
-### 4.3 Antes y después: `pruebas/yaml-new.yaml`
+### 4.3 Antes y después: `pruebas/yaml-new.yaml` (borrada; su v2 vive en `pruebas/wrf-dmc/`)
 
 77 líneas útiles hoy, 54 propuestas. En un archivo solo la ganancia es moderada,
 porque el mapeo de variables es irreducible. La grande está en otro lado: cada

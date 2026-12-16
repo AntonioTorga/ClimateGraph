@@ -1,1 +1,1 @@
-"""Shared utilities: configuration, registries, transforms and resampling."""
+"""Shared utilities: registries, transforms, units, tables, naming and resampling."""

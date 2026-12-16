@@ -8,7 +8,7 @@ import pytest
 import xarray as xr
 
 from ClimateGraph.data.forms import Grid, Obs, Points
-from ClimateGraph.ops import neighbours
+from ClimateGraph.utils.resample_engine import get_engine
 
 TIME = pd.date_range("2021-06-01", periods=48, freq="h")
 
@@ -100,6 +100,6 @@ STATIONS = {"Norte": (-33.2, -70.3), "Centro": (-33.5, -70.5), "Sur": (-33.8, -7
 
 @pytest.fixture(autouse=True)
 def fresh_neighbours():
-    neighbours.clear()
+    get_engine().clear()
     yield
-    neighbours.clear()
+    get_engine().clear()

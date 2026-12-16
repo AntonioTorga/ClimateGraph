@@ -1,0 +1,277 @@
+{
+ "figure_counts": {
+  "test_data/configs/chimere.yaml": {
+   "TC": 6,
+   "layer_compare": 1,
+   "surface_map": 2
+  },
+  "test_data/configs/examples-v1/arrows.yaml": {
+   "arrows": 1
+  },
+  "test_data/configs/examples-v1/band.yaml": {
+   "across-datasets": 1,
+   "spread-band": 1
+  },
+  "test_data/configs/examples-v1/custom.yaml": {
+   "custom": 1
+  },
+  "test_data/configs/examples-v1/gradient.yaml": {
+   "gradient": 1
+  },
+  "test_data/configs/examples-v1/polar.yaml": {
+   "daily-clock": 1,
+   "pollution-rose": 1,
+   "weekly-clock": 1
+  },
+  "test_data/configs/examples-v1/raster-contour.yaml": {
+   "raster-contour": 1
+  },
+  "test_data/configs/examples-v1/reference-lines.yaml": {
+   "reference-lines": 1
+  },
+  "test_data/configs/examples-v1/scatter.yaml": {
+   "scatter": 1
+  },
+  "test_data/configs/examples-v1/spatial-map.yaml": {
+   "spatial-map": 1
+  },
+  "test_data/configs/examples-v1/spatial-overlay.yaml": {
+   "spatial-overlay": 1
+  },
+  "test_data/configs/examples-v1/timecycle.yaml": {
+   "timecycle": 1
+  },
+  "test_data/configs/examples-v1/timeseries.yaml": {
+   "timeseries": 1
+  },
+  "test_data/configs/minimal_single.yaml": {
+   "ts": 1
+  },
+  "test_data/configs/showcase_composition.yaml": {
+   "model_and_obs": 1
+  },
+  "test_data/configs/showcase_debug.yaml": {
+   "map": 1
+  },
+  "test_data/configs/showcase_resampling.yaml": {
+   "obs_vs_model": 1
+  },
+  "test_data/configs/sinca.yaml": {
+   "TC": 2
+  },
+  "test_data/configs/template_custom_timeseries.yaml": {
+   "obs_vs_model": 1,
+   "single": 1,
+   "two_periods": 1
+  },
+  "test_data/configs/test-definition.yaml": {
+   "map_grid": 1,
+   "map_point": 1,
+   "scatter": 2,
+   "so": 2,
+   "ts": 4
+  }
+ },
+ "reads": {
+  "test_data/configs/examples-v1/spatial-overlay.yaml": {
+   "MODEL": {
+    "PM25": {
+     "count": 221760,
+     "dims": [
+      "time",
+      "y",
+      "x"
+     ],
+     "first": 23.24485206604004,
+     "shape": [
+      336,
+      22,
+      30
+     ],
+     "sum": 5825402.519185543,
+     "unit": "ug/m**3"
+    }
+   },
+   "STATIONS": {
+    "PM25": {
+     "count": 1929,
+     "dims": [
+      "time",
+      "site"
+     ],
+     "first": 10.691590309143066,
+     "shape": [
+      336,
+      6
+     ],
+     "sum": 40895.22601366043,
+     "unit": "ug/m**3"
+    },
+    "wd": {
+     "count": 2016,
+     "dims": [
+      "time",
+      "site"
+     ],
+     "first": 90.0,
+     "shape": [
+      336,
+      6
+     ],
+     "sum": 357175.9245071411,
+     "unit": null
+    },
+    "ws": {
+     "count": 2016,
+     "dims": [
+      "time",
+      "site"
+     ],
+     "first": 1.6547118425369263,
+     "shape": [
+      336,
+      6
+     ],
+     "sum": 3803.168795466423,
+     "unit": null
+    }
+   }
+  },
+  "test_data/configs/test-definition.yaml": {
+   "DMC": {
+    "Presion": {
+     "count": 124743,
+     "dims": [
+      "time",
+      "site"
+     ],
+     "first": 907.7427083333332,
+     "shape": [
+      3287,
+      104
+     ],
+     "sum": 118428841.57812874,
+     "unit": "hectopascal"
+    },
+    "Temperatura": {
+     "count": 118468,
+     "dims": [
+      "time",
+      "site"
+     ],
+     "first": 21.59166666666667,
+     "shape": [
+      3287,
+      104
+     ],
+     "sum": 1482232.6001384812,
+     "unit": "degC"
+    },
+    "direccionDelViento": {
+     "count": 118583,
+     "dims": [
+      "time",
+      "site"
+     ],
+     "first": 155.5737704918033,
+     "shape": [
+      3287,
+      104
+     ],
+     "sum": 20796585.57175379,
+     "unit": null
+    },
+    "fuerzaDelViento": {
+     "count": 117264,
+     "dims": [
+      "time",
+      "site"
+     ],
+     "first": 4.240983606557377,
+     "shape": [
+      3287,
+      104
+     ],
+     "sum": 619441.8298477512,
+     "unit": null
+    },
+    "presionNivelDelMar": {
+     "count": 115799,
+     "dims": [
+      "time",
+      "site"
+     ],
+     "first": 1018.0754098360655,
+     "shape": [
+      3287,
+      104
+     ],
+     "sum": 117732283.54317641,
+     "unit": null
+    },
+    "presionNivelEstandar": {
+     "count": 116891,
+     "dims": [
+      "time",
+      "site"
+     ],
+     "first": 1017.9196721311475,
+     "shape": [
+      3287,
+      104
+     ],
+     "sum": 118902020.43495382,
+     "unit": null
+    },
+    "temperatura02Mts": {
+     "count": 1767,
+     "dims": [
+      "time",
+      "site"
+     ],
+     "first": 20.175,
+     "shape": [
+      3287,
+      104
+     ],
+     "sum": 27544.255927767546,
+     "unit": null
+    }
+   },
+   "WRF_D02": {
+    "Presion": {
+     "count": 4003740,
+     "dims": [
+      "time",
+      "y",
+      "x"
+     ],
+     "first": 101716.0234375,
+     "shape": [
+      59,
+      390,
+      174
+     ],
+     "sum": 372859737252.8203,
+     "unit": "pascal"
+    },
+    "Temperatura": {
+     "count": 4003740,
+     "dims": [
+      "time",
+      "y",
+      "x"
+     ],
+     "first": 285.25860595703125,
+     "shape": [
+      59,
+      390,
+      174
+     ],
+     "sum": 1154155896.9806519,
+     "unit": "kelvin"
+    }
+   }
+  }
+ }
+}

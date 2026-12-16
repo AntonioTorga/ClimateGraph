@@ -6,83 +6,57 @@ AppKernel
 Purpose
 -------
 
-:class:`~ClimateGraph.appkernel.AppKernel` handles the main routine loop connecting the modules of the
-application to each other. It holds the registries of every instance the parser
-built — the datasets, the domains and the plots — and it sets up the
-run-scoped settings those instances depend on: where output goes, whether debug logging is on, amount of dask threads to use if wanted.
-
-Nothing here knows how to read a file or draw a figure. The kernel's job is to
-orchestrate the ones who do know.
+:class:`~ClimateGraph.appkernel.AppKernel` runs a control file. It sets up what a
+run depends on (logging, the dask cluster) and calls, in order, the modules that
+plan, compute and draw. Nothing here knows how to read a file or draw a figure.
 
 The run loop
 ------------
 
-:meth:`~ClimateGraph.appkernel.AppKernel.run` is the main loop of the
-application:
+:meth:`~ClimateGraph.appkernel.AppKernel.run` is the main loop:
 
 .. code-block:: text
 
-   read_control(path)        parse and validate the config, build the registries
+   load_config(path)            read the file and its extends, validate it
         ↓
-   set_analysis_data()       promote the analysis block to kernel settings
+   _configure_logging()         environment.log, raised by --debug / --verbose
         ↓
-   debug_override or debug   resolve the effective debug level
+   build(cfg)                   plan: figures, layers, the graph of steps
+   Cache.of(plan)               the cache folder, or None with cache: false
+   describe(plan)               the plan, logged before anything is read
         ↓
-   _configure_logging()      scope DEBUG to ClimateGraph's own logger
-        ↓
-   with _dask_client():      start a cluster only if workers was requested
-        plot()               dispatch one job per plot
-        ↓
-   clear registries          drop the datasets, domains and plots
+   with _dask_client():         a cluster only if workers is set and mode is not graph
+        execute(plan, cache)    the steps the figures need, once, in order
+        assemble(plan, results) each figure's layers, with per: site opened
+        render(figure, cfg)     one file per figure, plot by plot
 
-Plotting is the only kind of job dispatched today. Analysis jobs are the
-intended next one.
-
-Global settings
----------------
-
-:meth:`~ClimateGraph.appkernel.AppKernel.set_analysis_data` copies the control
-file's ``analysis`` block onto the kernel, where the rest of the run reads it:
+``mode`` selects the verb:
 
 .. list-table::
    :header-rows: 1
-   :widths: 20 20 60
+   :widths: 15 85
 
-   * - Setting
-     - Default
-     - Meaning
-   * - ``output_path``
-     - required
-     - Root directory for figures; each plot writes to a subdirectory named after it.
-   * - ``debug``
-     - ``False``
-     - Raise ClimateGraph's own logger to DEBUG.
-   * - ``workers``
-     - ``None``
-     - Number of dask threads. ``None`` means no cluster at all.
+   * - Mode
+     - Does
+   * - ``run``
+     - Loads what the cache holds, computes the rest, saves it, and draws.
+   * - ``process``
+     - Stops after ``execute``: every step computed and saved, no figure drawn.
+   * - ``graph``
+     - Runs ``execute`` with ``only_cache``: a step that is not saved raises
+       :class:`~ClimateGraph.products.cache.CacheMiss` instead of being computed.
+       Starts no cluster.
 
-The ``analysis`` block is validated by
-:class:`~ClimateGraph.utils.control_model.AnalysisModel`. No extra vars or mispelled vars
-are accepted here.
+``force`` makes ``execute`` ignore the cache and rewrite it.
 
-Registries
-----------
+The log reports the plan first, then the time the data took, then each plot with
+its number of figures and how long they took to draw. The data is ready before
+the first plot draws, so no plot carries the whole read.
 
-After parsing, the kernel holds three dictionaries keyed by the names chosen in
-the control file:
+The cluster
+-----------
 
-.. list-table::
-   :header-rows: 1
-   :widths: 25 75
-
-   * - Attribute
-     - Contents
-   * - ``data``
-     - ``{name: Data}`` — one per ``data`` block. Lazy; nothing is read yet.
-   * - ``domains``
-     - ``{name: Domain}`` — one per ``domains`` block, after fan-out expansion.
-   * - ``plots``
-     - ``{name: Plot}`` — one per ``plots`` block, each already holding references to the data and domain registries it needs.
-
-Plots reach their datasets and domains through these registries, which is what
-lets the control file refer to everything by name.
+``environment.workers`` starts a ``dask.distributed.LocalCluster`` with that many
+worker processes and one thread each. libnetcdf is not thread-safe: reads
+serialise behind a lock held per process, so threads would queue on it while
+processes read in parallel. With no ``workers``, everything runs in one process.

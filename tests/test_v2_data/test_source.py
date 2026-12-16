@@ -4,7 +4,6 @@ import logging
 
 import numpy as np
 import pytest
-import xarray as xr
 
 from ClimateGraph.data.forms import Grid, Obs, Points
 from ClimateGraph.data.source import Source
@@ -204,36 +203,39 @@ class TestMobile:
 
 @pytest.mark.slow
 class TestSameAsV1:
-    """A v1 dataset and its migrated v2 source read the same values."""
+    """A migrated v2 source reads what its v1 dataset read, as frozen in tests/v1_frozen.json."""
 
     @pytest.mark.parametrize(
         "config",
         [
             "test_data/configs/test-definition.yaml",
-            "docs/examples/configs/spatial-overlay.yaml",
+            "test_data/configs/examples-v1/spatial-overlay.yaml",
         ],
     )
     def test_values_dims_and_units(self, config, monkeypatch):
+        import json
         from pathlib import Path
 
         from ClimateGraph.config import validate
         from ClimateGraph.config.load import _resolve_paths
         from ClimateGraph.config.migrate import migrate_file
-        from ClimateGraph.utils.parser import Parser
 
         repo = Path(__file__).resolve().parents[2]
+        frozen = json.loads((repo / "tests" / "v1_frozen.json").read_text())["reads"][
+            config
+        ]
         monkeypatch.chdir(repo)
-        _, v1_data, _, _ = Parser.parse_control(repo / config)
         migrated = migrate_file(repo / config, cwd=repo).config
         _resolve_paths(migrated, (repo / config).parent)
         cfg = validate(migrated)
-        for name, data in v1_data.items():
+        for name, old in frozen.items():
             form = Source(name, cfg.sources[name]).ingest()
-            old = data.obj
             for var in form.variables:
-                assert form.ds[var].dims == old[var].dims
-                np.testing.assert_allclose(
-                    form.ds[var].values, old[var].values, equal_nan=True
-                )
-                assert form.unit(var) == data.var_unit(var)
-                assert isinstance(old, xr.Dataset)
+                values = form.ds[var].values.astype("float64")
+                finite = values[np.isfinite(values)]
+                assert list(form.ds[var].dims) == old[var]["dims"]
+                assert list(values.shape) == old[var]["shape"]
+                assert form.unit(var) == old[var]["unit"]
+                assert finite.size == old[var]["count"]
+                np.testing.assert_allclose(finite[0], old[var]["first"], rtol=1e-6)
+                np.testing.assert_allclose(finite.sum(), old[var]["sum"], rtol=1e-6)

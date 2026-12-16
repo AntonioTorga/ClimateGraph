@@ -2,87 +2,56 @@
 #
 # Two spellings. `spread` derives the edges from the dims the layer does not
 # plot against — here the stations averaged away by a plain line. `lower`/
-# `upper` name the edges outright, and each may qualify its own dataset with
-# `DATASET::VAR`, which is how one band spans two of them.
+# `upper` name the edges outright, and each may qualify its own source with
+# `SOURCE::VAR`, which is how one band spans two of them.
 #
 # A centre line is a `series` layer drawn over the top, not a field on the band.
-analysis:
-  output_path: "./docs/examples/output"
+environment:
+  output: ../output/band      # relative to this file
+  figure: {format: png, dpi: 110}
 
-data:
+variables:
+  PM25: ug/m**3
+
+sources:
   STATIONS:
-    path: "./docs/examples/data/stations.nc"
-    topology: PointSurface
     reader: defaultpointsurface
+    path: ../data/stations.nc
     vars:
-      PM25: {name: pm25, unit: "ug/m**3"}
+      PM25: pm25 [ug/m**3]
   MODEL:
-    path: "./docs/examples/data/model.nc"
-    topology: RegularGrid
     reader: defaultgrid
+    path: ../data/model.nc
     vars:
-      PM25: {name: pm25, unit: "ug/m**3"}
+      PM25: pm25 [ug/m**3]
 
 plots:
+  defaults:
+    type: custom
+    when: 2021-06-01 .. 2021-06-10
+    grid: true
+    ylabel: PM2.5 [ug/m3]
+    style: {figsize: [10, 4]}
+
   # Spread across the station network, with the network mean over it.
   spread-band:
-    type: custom
-    time: "1/6/2021 - 10/6/2021"
-    vars: {PM25: "ug/m**3"}
-    title: "PM2.5 across the station network"
-    ylabel: "PM2.5 [ug/m3]"
-    figsize: [10, 4]
-    dpi: 110
-    format: png
-    grid: true
-    subplots:
-      - type: band
-        dataset: STATIONS
-        x: time
-        spread: minmax
-        color: "tab:blue"
-        alpha: 0.15
-        label: "station range"
-      - type: band
-        dataset: STATIONS
-        x: time
-        spread: std
-        color: "tab:blue"
-        alpha: 0.3
-        label: "+/- 1 std"
-      - type: series
-        dataset: STATIONS
-        x: time
-        color: "tab:blue"
-        label: "network mean"
+    vars: [PM25]
+    title: PM2.5 across the station network
+    layers:
+      - {type: band, source: STATIONS, x: time, spread: minmax, alpha: 0.15, label: station range, style: {color: tab:blue}}
+      - {type: band, source: STATIONS, x: time, spread: std, alpha: 0.3, label: +/- 1 std, style: {color: tab:blue}}
+      - {type: series, source: STATIONS, x: time, label: network mean, style: {color: tab:blue}}
 
-  # Edges from two different datasets, each qualified.
-  across-datasets:
-    type: custom
-    time: "1/6/2021 - 10/6/2021"
-    title: "Observations against model"
-    ylabel: "PM2.5 [ug/m3]"
-    figsize: [10, 4]
-    dpi: 110
-    format: png
-    grid: true
-    subplots:
+  # Edges from two different sources, each qualified.
+  across-sources:
+    title: Observations against model
+    layers:
       - type: band
         x: time
         lower: STATIONS::PM25
         upper: MODEL::PM25
-        dim_reduce: {site: {reduce: mean}, x: {reduce: mean}, y: {reduce: mean}}
-        color: "tab:purple"
-        label: "observed-to-modelled range"
-      - type: series
-        x: time
-        var: STATIONS::PM25
-        dim_reduce: {site: {reduce: mean}}
-        color: "tab:red"
-        label: Observations
-      - type: series
-        x: time
-        var: MODEL::PM25
-        dim_reduce: {x: {reduce: mean}, y: {reduce: mean}}
-        color: "tab:green"
-        label: Model
+        reduce: {site: mean, x: mean, y: mean}
+        label: observed-to-modelled range
+        style: {color: tab:purple}
+      - {type: series, x: time, var: STATIONS::PM25, reduce: {site: mean}, label: Observations, style: {color: tab:red}}
+      - {type: series, x: time, var: MODEL::PM25, reduce: {x: mean, y: mean}, label: Model, style: {color: tab:green}}

@@ -5,9 +5,13 @@ from typing import Annotated, Any, Literal, Union
 import pandas as pd
 from pydantic import BaseModel, Field, field_validator, model_validator
 
+from ClimateGraph.plot.axes import (
+    FIGURE_KWARGS,
+    SAVEFIG_KWARGS,
+    AngularSpec,
+    GridConfig,
+)
 from ClimateGraph.plot.decorator import Decorator
-from ClimateGraph.plot.plot import FIGURE_KWARGS, SAVEFIG_KWARGS
-from ClimateGraph.plot.plots import AngularSpec, GridConfig
 from ClimateGraph.plot.primitive import Primitive
 from ClimateGraph.utils.general_utils import (
     CRSEnum,
@@ -327,7 +331,7 @@ class _DecorationChecks(_LayerFields):
 
 
 def _strict_subclass(config_cls: type[BaseModel], checks: type[BaseModel], suffix: str):
-    """The v1 config of a layer or decoration, with the v2 spelling and no extras."""
+    """A primitive's or decoration's config, with the v2 spelling and no extras."""
     name = config_cls.__name__.removesuffix("Config") + suffix
     return type(
         name, (checks, config_cls), {"__module__": __name__, "model_config": STRICT}
@@ -390,6 +394,16 @@ class CustomPlot(PlotBase):
             if unscoped:
                 raise ValueError(
                     f"layer(s) {unscoped} set no var and the plot sets no vars."
+                )
+            unscoped = [
+                item.type
+                for item in self.decorations
+                if item.dataset is not None and item.var is None
+            ]
+            if unscoped:
+                raise ValueError(
+                    f"decoration(s) {unscoped} read a source but set no var, and the "
+                    "plot sets no vars."
                 )
         return self
 

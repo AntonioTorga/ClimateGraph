@@ -44,7 +44,10 @@ def main() -> int:
             failed.append((name, f"{type(err).__name__}: {err}"))
             continue
 
-        produced = sorted((OUTPUT / name).glob("*"))
+        # Each example writes to output/<name>/<plot>/; its cache sits beside the plots.
+        produced = sorted(
+            p for p in (OUTPUT / name).glob("*/*.png") if p.parent.name != "cache"
+        )
         if not produced:
             failed.append((name, "ran, but produced no figure"))
             continue

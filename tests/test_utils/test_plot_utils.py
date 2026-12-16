@@ -5,13 +5,13 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
+from ClimateGraph.config.plots import TOKENS
 from ClimateGraph.utils.general_utils import ReductionMethodEnum
 from ClimateGraph.utils.plot_utils import (
     bin_statistic,
     compose_filename,
     nice_edges,
     slugify,
-    template_vocabulary,
     unknown_tokens,
 )
 
@@ -96,7 +96,7 @@ class TestBinStatistic:
 
 
 class TestComposeFilename:
-    TOKENS = {"time": "01-06-2021", "domain": "centro", "var": "PM25"}
+    TOKENS = {"when": "01-06-2021", "where": "centro", "var": "PM25"}
 
     def test_a_plain_stem_with_no_fan_out_is_kept_as_written(self):
         assert compose_filename("mychart", self.TOKENS, [], "png") == "mychart.png"
@@ -104,23 +104,23 @@ class TestComposeFilename:
     def test_a_plain_stem_gains_every_active_axis(self):
         # Without this, N figures would write one path and only the last
         # would survive.
-        out = compose_filename("mychart", self.TOKENS, ["time", "var"], "png")
+        out = compose_filename("mychart", self.TOKENS, ["when", "var"], "png")
         assert out == "mychart-01-06-2021-PM25.png"
 
     def test_a_template_is_formatted(self):
-        out = compose_filename("{var}_{domain}", self.TOKENS, [], "png")
+        out = compose_filename("{var}_{where}", self.TOKENS, [], "png")
         assert out == "PM25_centro.png"
 
     def test_a_template_only_gains_the_axes_it_omits(self):
-        out = compose_filename("{var}", self.TOKENS, ["time", "var"], "png")
+        out = compose_filename("{var}", self.TOKENS, ["when", "var"], "png")
         assert out == "PM25-01-06-2021.png"
 
     def test_a_template_naming_every_active_axis_gains_nothing(self):
-        out = compose_filename("{var}-{time}", self.TOKENS, ["time", "var"], "png")
+        out = compose_filename("{var}-{when}", self.TOKENS, ["when", "var"], "png")
         assert out == "PM25-01-06-2021.png"
 
     def test_subdirectories_survive(self):
-        out = compose_filename("{var}/{domain}", self.TOKENS, [], "png")
+        out = compose_filename("{var}/{where}", self.TOKENS, [], "png")
         assert out == "PM25/centro.png"
 
     def test_an_extension_is_not_doubled(self):
@@ -156,11 +156,9 @@ class TestSlugify:
         assert " " not in slugify("A B")
 
 
-class TestTemplateVocabulary:
-    def test_domain_key_is_usable_though_it_is_not_an_axis(self):
-        """It renders the `domains` axis differently, it does not fan out."""
-        assert "domain_key" in template_vocabulary()
-        assert unknown_tokens("{domain}-{domain_key}") == []
+class TestUnknownTokens:
+    def test_every_v2_token_is_known(self):
+        assert unknown_tokens("{site}-{var}-{where}-{when}-{source}", TOKENS) == []
 
-    def test_an_unknown_token_is_still_reported(self):
-        assert unknown_tokens("{estacion}") == ["estacion"]
+    def test_an_unknown_token_is_reported(self):
+        assert unknown_tokens("{estacion}-{var}", TOKENS) == ["estacion"]
