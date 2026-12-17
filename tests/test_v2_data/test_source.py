@@ -203,13 +203,13 @@ class TestMobile:
 
 @pytest.mark.slow
 class TestSameAsV1:
-    """A migrated v2 source reads what its v1 dataset read, as frozen in tests/v1_frozen.json."""
+    """A migrated v2 source reads what its v1 dataset read, as frozen in tests/v1/frozen.json."""
 
     @pytest.mark.parametrize(
         "config",
         [
-            "test_data/configs/test-definition.yaml",
-            "test_data/configs/examples-v1/spatial-overlay.yaml",
+            "tests/v1/configs/test-definition.yaml",
+            "tests/v1/examples/spatial-overlay.yaml",
         ],
     )
     def test_values_dims_and_units(self, config, monkeypatch):
@@ -221,9 +221,9 @@ class TestSameAsV1:
         from ClimateGraph.config.migrate import migrate_file
 
         repo = Path(__file__).resolve().parents[2]
-        frozen = json.loads((repo / "tests" / "v1_frozen.json").read_text())["reads"][
-            config
-        ]
+        frozen = json.loads((repo / "tests" / "v1" / "frozen.json").read_text())[
+            "reads"
+        ][config]
         monkeypatch.chdir(repo)
         migrated = migrate_file(repo / config, cwd=repo).config
         _resolve_paths(migrated, (repo / config).parent)

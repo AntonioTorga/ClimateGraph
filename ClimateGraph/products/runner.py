@@ -290,9 +290,11 @@ def _layer(
         form = results[recipe.leaves[(source, period)]]
         da = form.ds[var]
         if site is not None and "site" in da.dims:
-            if site[1] not in form.ds["site"].values:
+            # _sites holds each station as text, whatever type the file gave it.
+            labels = [str(s) for s in form.ds["site"].values]
+            if site[1] not in labels:
                 return None
-            da = da.sel(site=site[1])
+            da = da.isel(site=labels.index(site[1]))
         data[role] = _reduced(da, need)
     if len({source for source, _ in need.roles.values()}) > 1:
         data = dict(

@@ -3,11 +3,15 @@
 import logging
 
 import numpy as np
+import pandas as pd
+import xarray as xr
+import yaml
 
+from ClimateGraph.config import load_config
 from ClimateGraph.config.plots import CustomPlot
 from ClimateGraph.products import build, describe, needs_of, run
 
-from .conftest import STATIONS
+from .conftest import STATIONS, field
 
 MONTHLY_AND_YEARLY = {
     "defaults": {
@@ -63,6 +67,58 @@ def test_figures_open_per_station(project):
     assert model.attrs["units"] == "degC"
     # The model's surface, sampled at the station, matches the station within half a cell.
     np.testing.assert_allclose(model.values, station.values, atol=0.4)
+
+
+def test_figures_open_per_station_with_numeric_ids(project, tmp_path):
+    """A network whose file numbers its stations opens one figure per station too."""
+    time = pd.date_range("2018-01-01", "2018-01-31 23:00", freq="h")
+    lats, lons = [-33.44, -33.39], [-70.68, -70.79]
+    values = np.stack(
+        [
+            field(time, np.full(len(time), a), np.full(len(time), o))
+            for a, o in zip(lats, lons, strict=True)
+        ],
+        axis=1,
+    )
+    xr.Dataset(
+        {"temperatura": (("time", "site"), values)},
+        coords={
+            "time": time,
+            "site": [7, 21],
+            "latitude": ("site", lats),
+            "longitude": ("site", lons),
+        },
+    ).to_netcdf(tmp_path / "net.nc")
+    config = {
+        "environment": {"output": "out"},
+        "variables": {"Temperatura": "degC"},
+        "sources": {
+            "NET": {
+                "reader": "defaultpointsurface",
+                "path": "net.nc",
+                "vars": {"Temperatura": "temperatura [degC]"},
+            },
+            "MODEL": {
+                "reader": "defaultgrid",
+                "path": "model/model_{year}.nc",
+                "reduce": {"z": {"isel": 0}},
+                "vars": {"Temperatura": "t [K]"},
+            },
+        },
+        "plots": {
+            "ts": {
+                "type": "timeseries",
+                "compare": ["NET", "MODEL"],
+                "per": ["site"],
+                "when": "2018-01",
+            }
+        },
+    }
+    path = tmp_path / "numeric.yaml"
+    path.write_text(yaml.safe_dump(config, sort_keys=False))
+    figures = run(build(load_config(path)))
+    assert sorted(f.slot["site"] for f in figures) == ["21", "7"]
+    assert all(len(f.layers) == 2 for f in figures)
 
 
 def test_a_figure_with_nothing_to_draw_is_skipped(project, caplog, tmp_path):

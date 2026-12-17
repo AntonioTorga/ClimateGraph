@@ -79,10 +79,10 @@ by default, so this is quick and the fast test suite runs without them.
 | | |
 |---|---|
 | [Quickstart](https://climategraph.readthedocs.io/en/latest/getting-started/quickstart.html) | From a blank file to a figure |
-| [Examples](https://climategraph.readthedocs.io/en/latest/examples.html) | One per plot type, each with the config that produced it |
-| [Control file reference](https://climategraph.readthedocs.io/en/latest/reference/control-file.html) | Every field of every block |
-| [Accepted datasets](https://climategraph.readthedocs.io/en/latest/reference/datasets.html) | What each reader expects, what data becomes, and what a year of it costs |
-| [Architecture](https://climategraph.readthedocs.io/en/latest/about/overview.html) | How it works, module by module, and how to extend it |
+| [Examples](https://climategraph.readthedocs.io/en/latest/getting-started/examples.html) | One per plot type, each with the config that produced it |
+| [Configuration](https://climategraph.readthedocs.io/en/latest/configuration/index.html) | What a control file defines, then every key of every block |
+| [Accepted datasets](https://climategraph.readthedocs.io/en/latest/configuration/datasets.html) | What each reader expects, what data becomes, and what a year of it costs |
+| [Architecture](https://climategraph.readthedocs.io/en/latest/architecture/index.html) | How it works, with diagrams, module by module, and how to extend it |
 | [API reference](https://climategraph.readthedocs.io/en/latest/api/index.html) | Generated from the source |
 
 Try the examples straight from a clone — the data is in the repository:
@@ -92,7 +92,7 @@ $ python docs/examples/make_data.py
 $ ClimateGraph run docs/examples/configs/timeseries.yaml
 ```
 
-A control file written for v1 (`analysis:`, `data:`) is translated with
+A control file written for the first prototype (`analysis:`, `data:`) is translated with
 `ClimateGraph migrate old.yaml -o new.yaml`.
 
 ## Development

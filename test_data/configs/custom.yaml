@@ -1,0 +1,128 @@
+# `custom` plots over WRF and DMC, January 2019 (daily data): every primitive,
+# every decoration, a polar axis, and a points source with no values.
+environment:
+  output: ../results/custom
+  figure: {format: png, dpi: 110}
+
+variables:
+  Temperatura: degC
+  Viento: m/s
+  Direccion:                             # empty: kept in its native unit
+  U10: m/s
+  V10: m/s
+
+sources:
+  WRF:
+    reader: wrf
+    path: [../data/wrf-2019-01.nc, ../data/wrf-2019-02.nc]   # a list of paths
+    read: {time_offset: -3}              # UTC to local time
+    vars:
+      Temperatura: T2 [K]
+      U10: U10 [m/s]
+      V10: V10 [m/s]
+      Viento: = (U10**2 + V10**2)**0.5 [m/s]
+  DMC:
+    reader: dmc
+    path: ../data/dmc-2010-2019.nc
+    vars:
+      Temperatura: temperatura [degC]
+      Viento: fuerzaDelViento [knot]
+      Direccion: direccionDelViento [degree]
+  LUGARES:                               # places to sample a grid at
+    points:
+      - {name: Centro, lat: -33.44, lon: -70.65}
+      - {name: Aeropuerto, lat: -33.39, lon: -70.79}
+      - {name: Cordillera, lat: -33.35, lon: -70.30}
+
+where:
+  tres: {sites: [330020, 330021, 330019]}   # by station key
+  RM: {sites: {region: 13}}
+
+plots:
+  defaults:
+    type: custom
+    when: 2019-01-01 .. 2019-01-31
+    style: {figsize: [10, 4]}
+
+  # Lines, a band and reference lines on shared axes.
+  serie:
+    vars: [Temperatura]
+    compare: [DMC, WRF]
+    match: {radius: 20 km}
+    where: RM
+    grid: true
+    title: Temperature across the RM stations
+    ylabel: degC
+    layers:
+      - {type: band, source: DMC, x: time, spread: minmax, alpha: 0.2, label: station range}
+      - {type: series, source: DMC, x: time, reduce: {site: mean}, label: DMC mean}
+      - {type: series, source: WRF, x: time, reduce: {site: mean}, label: WRF at the stations}
+    decorations:
+      - {type: hline, at: 25, label: "25 degC", style: {color: tab:red, linestyle: "--"}}
+      - {type: threshold, source: DMC, at: [mean, p95], label: "DMC {at}", style: {linestyle: ":"}}
+      - {type: vline, source: DMC, x: time, at: argmax, reduce: {site: mean}, label: warmest day}
+      - {type: marker, at: "2019-01-15", label: mid-month}
+
+  # A per-station figure, drawn from two sources with an edge from each.
+  por-estacion:
+    vars: [Temperatura]
+    compare: [DMC, WRF]
+    where: tres
+    per: [site]
+    title: "{var}: DMC and WRF at {site}"
+    layers:
+      - {type: band, x: time, lower: DMC::Temperatura, upper: WRF::Temperatura, label: difference}
+      - {type: series, x: time, var: DMC::Temperatura, label: DMC}
+      - {type: series, x: time, var: WRF::Temperatura, label: WRF}
+
+  # The model at named places with no data of their own.
+  lugares:
+    vars: [Temperatura]
+    compare: [WRF]
+    match: {onto: LUGARES}
+    per: [site]
+    layers:
+      - {type: series, source: WRF, x: time, label: WRF}
+
+  # Fields on longitude and latitude.
+  campo:
+    when: "2019-01-15"
+    vars: [Temperatura]
+    style: {figsize: [7, 6]}
+    layers:
+      - {type: raster, source: WRF, x: longitude, y: latitude, cmap: coolwarm}
+      - {type: contour, source: WRF, x: longitude, y: latitude, levels: 8, colors: "0.2", linewidths: 0.6}
+      - {type: points, source: DMC, x: longitude, y: latitude, drop_nans: true, markersize: 30}
+  gradiente:
+    when: "2019-01-15"
+    vars: [Temperatura]
+    style: {figsize: [7, 6]}
+    layers:
+      - {type: contourf, source: WRF, x: longitude, y: latitude, levels: 12, cmap: coolwarm}
+      - {type: gradient, source: WRF, x: longitude, y: latitude, thin: 12, normalize: true}
+  viento:
+    when: "2019-01-15"
+    vars: [Viento]
+    style: {figsize: [7, 6]}
+    layers:
+      - {type: contourf, source: WRF, x: longitude, y: latitude, levels: 10, cmap: Blues}
+      - {type: arrows, source: WRF, x: longitude, y: latitude, u: U10, v: V10, thin: 12, color: "0.15"}
+
+  # Polar axes: a calendar cycle, and an angle taken from a variable.
+  semana:
+    projection: polar
+    angular: {cycle: weekday}
+    vars: [Temperatura]
+    where: RM
+    style: {figsize: [6, 6]}
+    layers:
+      - {type: series, source: DMC, x: time, reduce: {site: mean}, label: DMC}
+  rosa:
+    projection: polar
+    angular: {period: 360}
+    where: RM
+    style: {figsize: [6, 6]}
+    vars: [Viento]
+    title: Wind at the RM stations
+    layers:
+      - {type: rose, source: DMC, angle: Direccion, radius: Viento, angle_bins: 8, radius_bins: 4}

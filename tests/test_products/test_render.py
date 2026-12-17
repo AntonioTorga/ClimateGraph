@@ -76,23 +76,30 @@ def test_own_support_keeps_each_source_on_its_places(project, kept):
     assert NOT_COSAMPLED in [text.get_text() for text in fig.texts]
 
 
-def test_cycle_ticks_sit_on_the_buckets(project, kept):
+@pytest.mark.parametrize(
+    ("bucket", "when", "ticks"),
+    [
+        ("month", "2018-01 .. 2018-03", [1, 2, 3]),
+        ("week", "2018-01-01 .. 2018-01-21", [1, 2, 3]),
+    ],
+)
+def test_cycle_ticks_sit_on_the_buckets(project, kept, bucket, when, ticks):
     draw(
         project(
             {
                 "ciclo": {
                     "type": "timecycle",
                     "compare": ["DMC", "MODEL"],
-                    "when": "2018-01 .. 2018-03",
-                    "time_buckets": "month",
+                    "when": when,
+                    "time_buckets": bucket,
                     "vars": ["Temperatura"],
                 }
             }
         )
     )
     (ax,) = kept[0].axes
-    assert list(ax.get_xticks()) == [1, 2, 3]
-    assert list(ax.lines[0].get_xdata()) == [1, 2, 3]
+    assert list(ax.get_xticks()) == ticks
+    assert list(ax.lines[0].get_xdata()) == ticks
 
 
 def test_labels_come_from_the_plot(project, kept):

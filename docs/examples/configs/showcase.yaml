@@ -1,0 +1,98 @@
+# One file, several kinds of figure: shared settings in plots.defaults, a named
+# selection of stations, one figure per station, a map, and composed layers.
+environment:
+  output: ../output/showcase      # relative to this file
+  figure: {format: png, dpi: 110}
+
+variables:
+  PM25: ug/m**3
+  WS: m/s
+  WD:                             # a direction: kept in its native unit
+  U10: m/s
+  V10: m/s
+
+sources:
+  STATIONS:
+    reader: defaultpointsurface
+    path: ../data/stations.nc
+    vars:
+      PM25: pm25 [ug/m**3]
+      WS: ws [m/s]
+      WD: wd [degree]
+  MODEL:
+    reader: defaultgrid
+    path: ../data/model.nc
+    vars:
+      PM25: pm25 [ug/m**3]
+      U10: u10 [m/s]
+      V10: v10 [m/s]
+
+where:
+  west: {sites: [Pudahuel, Quilicura]}
+
+plots:
+  defaults:
+    when: 2021-06-01 .. 2021-06-14
+    vars: [PM25]
+    style: {figsize: [10, 4]}
+
+  # Daily means, observed and modelled, one figure per station of `west`.
+  per-station:
+    type: timeseries
+    compare: [STATIONS, MODEL]
+    where: west
+    per: [site]
+    timestep: day
+    grid: true
+    title: "PM2.5 at {site}: daily means"
+    ylabel: PM2.5 [ug/m3]
+
+  # The spread of the network, its mean, the model, and the daily norm.
+  network:
+    type: custom
+    grid: true
+    title: PM2.5 across the network against the daily norm
+    ylabel: PM2.5 [ug/m3]
+    layers:
+      - {type: band, source: STATIONS, x: time, spread: minmax, alpha: 0.2, label: station range, style: {color: tab:blue}}
+      - {type: series, source: STATIONS, x: time, label: network mean, style: {color: tab:blue}}
+      - {type: series, source: MODEL, x: time, label: "model, domain mean", style: {color: tab:red}}
+    decorations:
+      - {type: hline, at: 50, label: daily norm (50), style: {color: "0.3", linestyle: "--"}}
+
+  # The mean day, hour by hour.
+  daily-cycle:
+    type: timecycle
+    compare: [STATIONS, MODEL]
+    time_buckets: hour
+    title: PM2.5 through the day
+
+  # The worst day: stations over the modelled field.
+  worst-day:
+    type: spatial-overlay
+    sources: [MODEL, STATIONS]
+    when: "2021-06-08"
+    levels: 14
+    cmap: YlOrBr
+    title: Stations over the model, 8 June
+    style: {figsize: [7, 5.5]}
+
+  # The same day: the field with the wind that shaped it.
+  wind:
+    type: custom
+    when: "2021-06-08"
+    title: Modelled PM2.5 and the 10 m wind, 8 June
+    style: {figsize: [7, 5.5]}
+    layers:
+      - {type: contourf, source: MODEL, x: longitude, y: latitude, levels: 14, cmap: YlOrBr}
+      - {type: arrows, source: MODEL, x: longitude, y: latitude, u: U10, v: V10, thin: 3, color: "0.15"}
+
+  # Where the pollution comes from: PM2.5 by wind direction and speed.
+  rose:
+    type: custom
+    projection: polar
+    angular: {period: 360}
+    title: PM2.5 by wind direction and speed
+    style: {figsize: [6, 6]}
+    layers:
+      - {type: rose, source: STATIONS, angle: WD, radius: WS, angle_bins: 16, radius_bins: 5}

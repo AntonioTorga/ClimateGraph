@@ -99,7 +99,7 @@ To get one figure per station, add ``per: [site]``.
 Where to go next
 ----------------
 
-- :doc:`../reference/control-file`: every field of every block in the control file.
-- :doc:`../reference/datasets`: the files each reader accepts and what reading them costs.
-- :doc:`../examples`: one figure of each plot type, with its control file.
-- :doc:`../about/overview`: how the pieces fit together internally.
+- :doc:`../configuration/index`: what a control file defines, and every option of every block.
+- :doc:`../configuration/datasets`: the files each reader accepts and what reading them costs.
+- :doc:`examples`: one figure of each plot type and layer, with its control file.
+- :doc:`../architecture/index`: how the pieces fit together internally.

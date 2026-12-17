@@ -1,0 +1,105 @@
+<svg xmlns="http://www.w3.org/2000/svg" class="cg" viewBox="0 0 1100 622" role="img" aria-label="Six pairs of forms and what compare does by default. Grid and Points: sample_at at the stations. Grid and Obs: sample_at at the rows, nearest cell and time. Points and Obs: sample_at at the rows, mean within the radius. Grid and Grid: regrid onto the coarser. Points and Points: union, unpaired. Obs and Obs: not implemented yet. The rule: the dense is sampled at the sparse. support own skips the common support.">
+<style>
+svg.cg{--slate:var(--color-foreground-secondary,#56616c);--panel:var(--color-background-secondary,#f3f5f7);--rule:var(--color-background-border,#dce1e6);--bg:var(--color-background-primary,#ffffff);--y:#ffd84a;--yt:#101418;color:var(--color-foreground-primary,#101418);background:var(--bg)}
+svg.cg text{font-family:var(--font-stack,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif);fill:currentColor}
+svg.cg circle{fill:currentColor}
+svg.cg .t{font-size:14px;font-weight:700}
+svg.cg .s{font-size:11.5px;fill:var(--slate)}
+svg.cg .k{font-family:var(--font-stack--monospace,ui-monospace,SFMono-Regular,Menlo,monospace);font-size:11px;fill:var(--slate)}
+svg.cg .lab{font-family:var(--font-stack--monospace,ui-monospace,SFMono-Regular,Menlo,monospace);font-size:12px}
+svg.cg .fn{font-family:var(--font-stack--monospace,ui-monospace,SFMono-Regular,Menlo,monospace);font-size:12px;font-weight:600}
+svg.cg .box{fill:var(--bg);stroke:currentColor;stroke-width:1.4}
+svg.cg .obj{fill:var(--panel);stroke:currentColor;stroke-width:1.8}
+svg.cg .opt{stroke-dasharray:5 4}
+svg.cg .ln{fill:none;stroke:currentColor;stroke-width:1.4}
+svg.cg .yel{fill:var(--y);stroke:var(--yt);stroke-width:1.4}
+svg.cg .sl circle{fill:var(--slate)}
+svg.cg text.on-y{fill:var(--yt)}
+</style>
+<defs><marker id="cg-ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker></defs>
+<g>
+<rect class="box" x="10" y="10" width="350" height="200" rx="10" style="stroke:var(--rule)"/>
+<text class="t" x="28" y="40">Grid + Points</text><text class="fn" x="342" y="40" text-anchor="end">sample_at</text>
+<rect class="box" x="28" y="58" width="60" height="48"/><path class="ln" d="M38 58V106M48 58V106M58 58V106M68 58V106M78 58V106M28 70H88M28 82H88M28 94H88" style="stroke-width:1;opacity:.55"/>
+<text class="t" x="104" y="88" text-anchor="middle">+</text>
+<rect class="box opt" x="120" y="58" width="60" height="48" rx="4" style="stroke:var(--slate)"/><circle cx="132" cy="72" r="4"/><circle cx="160" cy="68" r="4"/><circle cx="144" cy="92" r="4"/><circle cx="170" cy="94" r="4"/>
+<line class="ln" x1="190" y1="82" x2="232" y2="82" marker-end="url(#cg-ar)"/>
+<rect class="box opt" x="242" y="58" width="60" height="48" rx="4" style="stroke:var(--slate)"/><circle cx="254" cy="72" r="4"/><circle cx="282" cy="68" r="4"/><circle cx="266" cy="92" r="4"/><circle cx="292" cy="94" r="4"/>
+<g style="fill:none;stroke:currentColor;stroke-width:1.4"><circle cx="254" cy="72" r="7.5" style="fill:none"/><circle cx="282" cy="68" r="7.5" style="fill:none"/><circle cx="266" cy="92" r="7.5" style="fill:none"/><circle cx="292" cy="94" r="7.5" style="fill:none"/></g>
+<text class="s" x="58" y="124" text-anchor="middle">Grid</text><text class="s" x="150" y="124" text-anchor="middle">Points</text><text class="s" x="272" y="124" text-anchor="middle">the stations</text>
+<text class="s" x="28" y="152">The cell nearest each station, within</text><text class="s" x="28" y="170">match.radius (default: a cell and a half).</text><text class="s" x="28" y="188">With several networks: the union of stations.</text>
+</g>
+<g>
+<rect class="box" x="375" y="10" width="350" height="200" rx="10" style="stroke:var(--rule)"/>
+<text class="t" x="393" y="40">Grid + Obs</text><text class="fn" x="707" y="40" text-anchor="end">sample_at</text>
+<rect class="box" x="393" y="58" width="60" height="48"/><path class="ln" d="M403 58V106M413 58V106M423 58V106M433 58V106M443 58V106M393 70H453M393 82H453M393 94H453" style="stroke-width:1;opacity:.55"/>
+<text class="t" x="469" y="88" text-anchor="middle">+</text>
+<rect class="box opt" x="485" y="58" width="60" height="48" rx="4" style="stroke:var(--slate)"/><line class="ln opt" x1="491" y1="100" x2="539" y2="64" style="stroke:var(--slate);stroke-width:1"/><circle cx="491" cy="100" r="3"/><circle cx="503" cy="91" r="3"/><circle cx="515" cy="82" r="3"/><circle cx="527" cy="73" r="3"/><circle cx="539" cy="64" r="3"/>
+<line class="ln" x1="555" y1="82" x2="597" y2="82" marker-end="url(#cg-ar)"/>
+<rect class="box opt" x="607" y="58" width="60" height="48" rx="4" style="stroke:var(--slate)"/><line class="ln opt" x1="613" y1="100" x2="661" y2="64" style="stroke:var(--slate);stroke-width:1"/><circle cx="613" cy="100" r="3"/><circle cx="625" cy="91" r="3"/><circle cx="637" cy="82" r="3"/><circle cx="649" cy="73" r="3"/><circle cx="661" cy="64" r="3"/>
+<g style="stroke:currentColor;stroke-width:1.2"><circle cx="613" cy="100" r="6" style="fill:none"/><circle cx="625" cy="91" r="6" style="fill:none"/><circle cx="637" cy="82" r="6" style="fill:none"/><circle cx="649" cy="73" r="6" style="fill:none"/><circle cx="661" cy="64" r="6" style="fill:none"/></g>
+<text class="s" x="423" y="124" text-anchor="middle">Grid</text><text class="s" x="515" y="124" text-anchor="middle">Obs</text><text class="s" x="637" y="124" text-anchor="middle">the rows</text>
+<text class="s" x="393" y="152">The nearest cell and the nearest model</text><text class="s" x="393" y="170">time; with no time within dt, NaN.</text><text class="s" x="393" y="188">The result is the size of the rows.</text>
+</g>
+<g>
+<rect class="box" x="740" y="10" width="350" height="200" rx="10" style="stroke:var(--rule)"/>
+<text class="t" x="758" y="40">Points + Obs</text><text class="fn" x="1072" y="40" text-anchor="end">sample_at</text>
+<rect class="box opt" x="758" y="58" width="60" height="48" rx="4" style="stroke:var(--slate)"/><circle cx="770" cy="72" r="4"/><circle cx="798" cy="68" r="4"/><circle cx="782" cy="92" r="4"/><circle cx="808" cy="94" r="4"/>
+<text class="t" x="834" y="88" text-anchor="middle">+</text>
+<rect class="box opt" x="850" y="58" width="60" height="48" rx="4" style="stroke:var(--slate)"/><line class="ln opt" x1="856" y1="100" x2="904" y2="64" style="stroke:var(--slate);stroke-width:1"/><circle cx="856" cy="100" r="3"/><circle cx="868" cy="91" r="3"/><circle cx="880" cy="82" r="3"/><circle cx="892" cy="73" r="3"/><circle cx="904" cy="64" r="3"/>
+<line class="ln" x1="920" y1="82" x2="962" y2="82" marker-end="url(#cg-ar)"/>
+<rect class="box opt" x="972" y="58" width="60" height="48" rx="4" style="stroke:var(--slate)"/><line class="ln opt" x1="978" y1="100" x2="1026" y2="64" style="stroke:var(--slate);stroke-width:1"/><circle cx="978" cy="100" r="3"/><circle cx="990" cy="91" r="3"/><circle cx="1002" cy="82" r="3"/><circle cx="1014" cy="73" r="3"/><circle cx="1026" cy="64" r="3"/>
+<g style="stroke:currentColor;stroke-width:1.2"><circle cx="978" cy="100" r="6" style="fill:none"/><circle cx="990" cy="91" r="6" style="fill:none"/><circle cx="1002" cy="82" r="6" style="fill:none"/><circle cx="1014" cy="73" r="6" style="fill:none"/><circle cx="1026" cy="64" r="6" style="fill:none"/></g>
+<text class="s" x="788" y="124" text-anchor="middle">Points</text><text class="s" x="880" y="124" text-anchor="middle">Obs</text><text class="s" x="1002" y="124" text-anchor="middle">the rows</text>
+<text class="s" x="758" y="152">In space, the mean within the radius.</text><text class="s" x="758" y="170">In time, ±Δt if the row is an instant,</text><text class="s" x="758" y="188">or the aggregate over its time_bnds.</text>
+</g>
+<g>
+<rect class="box" x="10" y="225" width="350" height="200" rx="10" style="stroke:var(--rule)"/>
+<text class="t" x="28" y="255">Grid + Grid</text><text class="fn" x="342" y="255" text-anchor="end">regrid</text>
+<rect class="box" x="28" y="273" width="60" height="48"/><path class="ln" d="M38 273V321M48 273V321M58 273V321M68 273V321M78 273V321M28 285H88M28 297H88M28 309H88" style="stroke-width:1;opacity:.55"/>
+<text class="t" x="104" y="303" text-anchor="middle">+</text>
+<rect class="box" x="120" y="273" width="60" height="48"/><path class="ln" d="M140 273V321M160 273V321M120 297H180" style="stroke-width:1;opacity:.55"/>
+<line class="ln" x1="190" y1="297" x2="232" y2="297" marker-end="url(#cg-ar)"/>
+<rect class="box" x="248" y="267" width="60" height="48" style="stroke:var(--slate)"/>
+<rect class="box" x="242" y="273" width="60" height="48"/><path class="ln" d="M262 273V321M282 273V321M242 297H302" style="stroke-width:1;opacity:.55"/>
+<text class="s" x="58" y="339" text-anchor="middle">fine grid</text><text class="s" x="150" y="339" text-anchor="middle">coarse grid</text><text class="s" x="272" y="339" text-anchor="middle">the coarse one</text>
+<text class="s" x="28" y="367">The fine grid is averaged onto the coarse</text><text class="s" x="28" y="385">one: the other way would invent detail. At</text><text class="s" x="28" y="403">equal resolution (1 %), the first in compare.</text>
+</g>
+<g>
+<rect class="box" x="375" y="225" width="350" height="200" rx="10" style="stroke:var(--rule)"/>
+<text class="t" x="393" y="255">Points + Points</text><text class="fn" x="707" y="255" text-anchor="end">union</text>
+<rect class="box opt" x="393" y="273" width="60" height="48" rx="4" style="stroke:var(--slate)"/><circle cx="405" cy="287" r="4"/><circle cx="433" cy="283" r="4"/><circle cx="417" cy="307" r="4"/><circle cx="443" cy="309" r="4"/>
+<text class="t" x="469" y="303" text-anchor="middle">+</text>
+<rect class="box opt" x="485" y="273" width="60" height="48" rx="4" style="stroke:var(--slate)"/>
+<g style="stroke:currentColor;stroke-width:1.6"><circle cx="495" cy="311" r="4" style="fill:var(--bg)"/><circle cx="515" cy="285" r="4" style="fill:var(--bg)"/><circle cx="533" cy="299" r="4" style="fill:var(--bg)"/><circle cx="505" cy="297" r="4" style="fill:var(--bg)"/></g>
+<line class="ln" x1="555" y1="297" x2="597" y2="297" marker-end="url(#cg-ar)"/>
+<rect class="box opt" x="607" y="273" width="60" height="48" rx="4" style="stroke:var(--slate)"/><circle cx="619" cy="287" r="4"/><circle cx="647" cy="283" r="4"/><circle cx="631" cy="307" r="4"/><circle cx="657" cy="309" r="4"/>
+<g style="stroke:currentColor;stroke-width:1.6"><circle cx="617" cy="311" r="4" style="fill:var(--bg)"/><circle cx="637" cy="285" r="4" style="fill:var(--bg)"/><circle cx="655" cy="299" r="4" style="fill:var(--bg)"/><circle cx="627" cy="297" r="4" style="fill:var(--bg)"/></g>
+<text class="s" x="423" y="339" text-anchor="middle">network A</text><text class="s" x="515" y="339" text-anchor="middle">network B</text><text class="s" x="637" y="339" text-anchor="middle">every station</text>
+<text class="s" x="393" y="367">Nothing is paired: each station keeps its</text><text class="s" x="393" y="385">network and none is lost. With</text><text class="s" x="393" y="403">match.onto, sample_at by distance.</text>
+</g>
+<g>
+<rect class="box" x="740" y="225" width="350" height="200" rx="10" style="stroke:var(--rule)"/>
+<text class="t" x="758" y="255">Obs + Obs</text><text class="fn" x="1072" y="255" text-anchor="end">not yet</text>
+<rect class="box opt" x="758" y="273" width="60" height="48" rx="4" style="stroke:var(--slate)"/><line class="ln opt" x1="764" y1="315" x2="812" y2="279" style="stroke:var(--slate);stroke-width:1"/><circle cx="764" cy="315" r="3"/><circle cx="776" cy="306" r="3"/><circle cx="788" cy="297" r="3"/><circle cx="800" cy="288" r="3"/><circle cx="812" cy="279" r="3"/>
+<text class="t" x="834" y="303" text-anchor="middle">+</text>
+<rect class="box opt" x="850" y="273" width="60" height="48" rx="4" style="stroke:var(--slate)"/><line class="ln opt" x1="856" y1="281" x2="904" y2="313" style="stroke:var(--slate);stroke-width:1"/><circle cx="856" cy="281" r="3"/><circle cx="868" cy="289" r="3"/><circle cx="880" cy="297" r="3"/><circle cx="892" cy="305" r="3"/><circle cx="904" cy="313" r="3"/>
+<line class="ln opt" x1="920" y1="297" x2="962" y2="297" marker-end="url(#cg-ar)"/>
+<rect class="box opt" x="972" y="273" width="60" height="48" rx="4" style="stroke:var(--slate)"/><path class="ln" d="M987 285L1017 309M1017 285L987 309"/>
+<text class="s" x="788" y="339" text-anchor="middle">Obs</text><text class="s" x="880" y="339" text-anchor="middle">Obs</text><text class="s" x="1002" y="339" text-anchor="middle">no support</text>
+<text class="s" x="758" y="367">Comparison.support_of raises</text><text class="s" x="758" y="385">NotImplementedError. Satellites will</text><text class="s" x="758" y="403">need a column step before compare.</text>
+</g>
+<rect x="10" y="440" width="715" height="172" rx="10" style="fill:var(--panel)"/>
+<text class="t" x="30" y="470">The rule: the dense is sampled at the sparse, never the reverse</text>
+<rect class="box" x="60" y="490" width="60" height="48"/><path class="ln" d="M70 490V538M80 490V538M90 490V538M100 490V538M110 490V538M60 502H120M60 514H120M60 526H120" style="stroke-width:1;opacity:.55"/>
+<rect class="box opt" x="300" y="490" width="60" height="48" rx="4" style="stroke:var(--slate)"/><circle cx="312" cy="504" r="4"/><circle cx="340" cy="500" r="4"/><circle cx="324" cy="524" r="4"/><circle cx="350" cy="526" r="4"/>
+<rect class="box opt" x="540" y="490" width="60" height="48" rx="4" style="stroke:var(--slate)"/><line class="ln opt" x1="546" y1="532" x2="594" y2="496" style="stroke:var(--slate);stroke-width:1"/><circle cx="546" cy="532" r="3"/><circle cx="558" cy="523" r="3"/><circle cx="570" cy="514" r="3"/><circle cx="582" cy="505" r="3"/><circle cx="594" cy="496" r="3"/>
+<line class="ln" x1="132" y1="514" x2="288" y2="514" marker-end="url(#cg-ar)"/><text class="lab" x="210" y="506" text-anchor="middle">sample_at</text>
+<line class="ln" x1="372" y1="514" x2="528" y2="514" marker-end="url(#cg-ar)"/><text class="lab" x="450" y="506" text-anchor="middle">sample_at</text>
+<text class="t" x="90" y="560" text-anchor="middle" style="font-size:13px">Grid</text><text class="t" x="330" y="560" text-anchor="middle" style="font-size:13px">Points</text><text class="t" x="570" y="560" text-anchor="middle" style="font-size:13px">Obs</text>
+<text class="s" x="90" y="576" text-anchor="middle">the densest</text><text class="s" x="570" y="576" text-anchor="middle">the sparsest</text>
+<text class="s" x="30" y="600">match.onto forces another support, even a source that is not drawn (CHIMERE at DMC's stations).</text>
+<rect class="box opt" x="740" y="440" width="350" height="172" rx="10"/>
+<text class="fn" x="758" y="470">match: {support: own}</text>
+<text class="s" x="758" y="498">Skips the common support: each source</text><text class="s" x="758" y="516">stays at its own places and is averaged</text><text class="s" x="758" y="534">whole. It compares different things (the</text><text class="s" x="758" y="552">distance between stations and grid is in</text><text class="s" x="758" y="570">it), so it is an explicit override: the figure</text><text class="s" x="758" y="588">says "not co-sampled", and onto is refused.</text>
+</svg>

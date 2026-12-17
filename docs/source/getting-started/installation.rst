@@ -62,7 +62,7 @@ Verify installation
 .. code-block:: console
 
    $ ClimateGraph version
-   ClimateGraph version 0.4.0
+   ClimateGraph version 0.6.0
 
    $ ClimateGraph --help
 

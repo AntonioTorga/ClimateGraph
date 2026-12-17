@@ -29,7 +29,7 @@ def test_example_writes_a_figure(examples, config):
     AppKernel().run(examples / "configs" / config.name)
     figures = [
         p
-        for p in (examples / "output" / config.stem).rglob("*.png")
-        if "cache" not in p.parts
+        for p in (examples / "output" / config.stem).rglob("*")
+        if p.suffix in (".png", ".jpg") and "cache" not in p.parts
     ]
     assert figures, f"{config.name} wrote no figure"

@@ -34,6 +34,7 @@ from ClimateGraph.products.runner import FigureData, LayerData
 from ClimateGraph.utils.general_utils import (
     CRSEnum,
     angular_ticks,
+    calendar_bucket,
     expand,
     interval_stamp,
     to_angular,
@@ -341,7 +342,7 @@ def _draw_cycle(fig, plot: TimeCyclePlot, figure: FigureData) -> None:
     ticks = None
     for i, layer in enumerate(figure.layers):
         da = layer.data["value"]
-        grouped = da.groupby(f"time.{accessor}")
+        grouped = da.groupby(calendar_bucket(da["time"], plot.time_buckets))
         mean = grouped.mean("time", skipna=True)
         values = mean[accessor].values
         ticks = values if ticks is None else ticks

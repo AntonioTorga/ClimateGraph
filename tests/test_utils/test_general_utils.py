@@ -12,6 +12,7 @@ from ClimateGraph.utils.general_utils import (
     ReductionMethodEnum,
     TimeUnitEnum,
     angular_ticks,
+    calendar_bucket,
     expand,
     groupable,
     interval_stamp,
@@ -208,10 +209,17 @@ class TestEnums:
         assert bucket.name == bucket.value
 
     @pytest.mark.parametrize("bucket", BUCKETS)
-    def test_every_bucket_is_a_real_dt_accessor(self, bucket):
+    def test_every_bucket_groups_a_series(self, bucket):
         times = pd.date_range("2019-01-01", periods=60, freq="D")
         da = xr.DataArray(np.arange(60.0), dims="time", coords={"time": times})
-        assert len(da.groupby(f"time.{bucket.accessor}").mean()) > 0
+        means = da.groupby(calendar_bucket(da["time"], bucket)).mean()
+        assert means.sizes[bucket.accessor] > 0
+
+    def test_week_is_the_iso_week(self):
+        times = pd.to_datetime(["2018-12-31", "2019-01-06", "2019-01-07", "2021-01-01"])
+        da = xr.DataArray(np.arange(4.0), dims="time", coords={"time": times})
+        weeks = calendar_bucket(da["time"], TimeUnitEnum.week)
+        assert weeks.values.tolist() == [1, 1, 2, 53]
 
     @pytest.mark.parametrize("unit", list(TimeUnitEnum))
     def test_every_bucket_carries_hours(self, unit):

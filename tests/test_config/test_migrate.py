@@ -13,11 +13,12 @@ from ClimateGraph.config.load import _resolve_paths, deep_merge
 from ClimateGraph.config.migrate import V1_RADIUS, MigrationError, migrate, migrate_file
 
 REPO = Path(__file__).resolve().parents[2]
-SHIPPED = sorted((REPO / "test_data" / "configs").glob("*.yaml")) + sorted(
-    (REPO / "test_data" / "configs" / "examples-v1").glob("*.yaml")
+V1_DIR = REPO / "tests" / "v1"
+V1_CONFIGS = sorted((V1_DIR / "configs").glob("*.yaml")) + sorted(
+    (V1_DIR / "examples").glob("*.yaml")
 )
-DOCS_EXAMPLES = sorted((REPO / "docs" / "examples" / "configs").glob("*.yaml"))
-V1_FROZEN = json.loads((REPO / "tests" / "v1_frozen.json").read_text())
+DOCS_EXAMPLES = REPO / "docs" / "examples" / "configs"
+V1_FROZEN = json.loads((V1_DIR / "frozen.json").read_text())
 
 V1 = {
     "analysis": {"output_path": "./out", "debug": True},
@@ -255,19 +256,20 @@ class TestTidying:
         assert "compare" not in plots["ts"]
 
 
-@pytest.mark.parametrize("path", SHIPPED, ids=lambda p: p.name)
-def test_shipped_configs_migrate_and_validate(path):
+@pytest.mark.parametrize("path", V1_CONFIGS, ids=lambda p: p.name)
+def test_v1_configs_migrate_and_validate(path):
     result = migrate_file(path, cwd=REPO)
     data = result.config
     _resolve_paths(data, path.parent)
     validate(data)
 
 
-@pytest.mark.parametrize("path", DOCS_EXAMPLES, ids=lambda p: p.name)
-def test_docs_examples_draw_what_their_v1_copies_drew(path):
-    """Each documentation example is v2, with the plot types and figures of its v1 copy."""
-    cfg = load_config(path)
-    v1 = REPO / "test_data" / "configs" / "examples-v1" / path.name
+@pytest.mark.parametrize(
+    "v1", sorted((V1_DIR / "examples").glob("*.yaml")), ids=lambda p: p.name
+)
+def test_docs_examples_draw_what_their_v1_copies_drew(v1):
+    """An example with a v1 copy has the plot types and figures of that copy."""
+    cfg = load_config(DOCS_EXAMPLES / v1.name)
     data = migrate_file(v1, cwd=REPO).config
     _resolve_paths(data, v1.parent)
     old = validate(data)
@@ -280,9 +282,9 @@ def test_docs_examples_draw_what_their_v1_copies_drew(path):
 
 
 @pytest.mark.slow
-@pytest.mark.parametrize("path", SHIPPED, ids=lambda p: p.name)
+@pytest.mark.parametrize("path", V1_CONFIGS, ids=lambda p: p.name)
 def test_same_figure_count_as_v1(path, monkeypatch):
-    """Figures per plot as v1 counted them, frozen in tests/v1_frozen.json."""
+    """Figures per plot as v1 counted them, frozen in tests/v1/frozen.json."""
     counts = V1_FROZEN["figure_counts"].get(str(path.relative_to(REPO)))
     if counts is None:
         pytest.skip("v1 could not read this config here (its data is elsewhere)")

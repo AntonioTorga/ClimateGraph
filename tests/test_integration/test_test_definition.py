@@ -1,16 +1,13 @@
 """End-to-end run of ``test_data/configs/test-definition.yaml``.
 
-This is the canonical integration check: the only YAML in
-``test_data/configs/`` that points exclusively at on-disk samples (the
-others reference paths on a CR2 NFS share). It is a v1 file: the test
-migrates it into a tmp dir, writing the output there too, and runs the v2 file.
+The test writes a config that extends it with the output in a tmp dir, and runs that.
 
 Figure sanity:
 - Every plot block produces at least the expected output filenames.
 - Each saved JPG is a non-trivial image (loads with PIL, > a few KB).
 
 For pixel-level regression, see ``compare_to_baseline`` below: pass
-``CLIMATEGRAPH_UPDATE_BASELINES=1`` to refresh the committed baselines in
+``CLIMATEGRAPH_UPDATE_BASELINES=1`` to refresh the baselines in
 ``tests/baseline_images/``; otherwise every run compares saved JPGs against
 those baselines via ``matplotlib.testing.compare.compare_images`` (RMS).
 """
@@ -26,7 +23,6 @@ import pytest
 from PIL import Image
 
 from ClimateGraph.appkernel import AppKernel
-from ClimateGraph.config.migrate import migrate_file
 
 pytestmark = [pytest.mark.slow, pytest.mark.integration]
 
@@ -79,11 +75,8 @@ def _rms_difference(a: Path, b: Path) -> float:
 @pytest.fixture
 def rewritten_config(test_data_dir, tmp_output_dir, tmp_path):
     src = test_data_dir / "configs" / "test-definition.yaml"
-    migration = migrate_file(src, cwd=test_data_dir.parent, dest=tmp_path)
-    migration.config["environment"]["output"] = str(tmp_output_dir)
-
     out = tmp_path / "config.yaml"
-    out.write_text(migration.dump())
+    out.write_text(f"extends: {src}\nenvironment: {{output: {tmp_output_dir}}}\n")
     return out, tmp_output_dir
 
 

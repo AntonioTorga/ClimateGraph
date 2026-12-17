@@ -17,6 +17,7 @@ from typing import Annotated, ClassVar
 import cartopy.crs as ccrs
 import numpy as np
 import pandas as pd
+import xarray as xr
 from dateutil import parser
 from pydantic import AfterValidator, BaseModel
 
@@ -31,8 +32,8 @@ ISO_DATE_FORMAT = r"^\d{4}-\d{1,2}(-\d{1,2})?([ T].*)?$"
 class TimeUnitEnum(str, Enum):
     """A unit of time, with what each stage of the pipeline needs of it.
 
-    ``freq`` is the pandas frequency a resample takes, ``accessor`` the xarray
-    ``.dt`` name behind ``groupby("time.<x>")``, ``hours`` the span one unit
+    ``freq`` is the pandas frequency a resample takes, ``accessor`` the name
+    of its calendar bucket (see ``calendar_bucket``), ``hours`` the span one unit
     covers, and ``period`` how many units complete the enclosing cycle — what
     an angular axis divides by. A unit carries None where it does not support
     that use, and the field annotations below reject those cases by name.
@@ -115,7 +116,7 @@ def resampleable(unit: TimeUnitEnum) -> TimeUnitEnum:
 
 
 def groupable(unit: TimeUnitEnum) -> TimeUnitEnum:
-    """Reject a unit xarray has no ``.dt`` accessor for."""
+    """Reject a unit that has no calendar bucket."""
     if unit.accessor is None:
         raise ValueError(
             f"{unit.value!r} is a resample frequency, not a calendar bucket. "
@@ -126,6 +127,16 @@ def groupable(unit: TimeUnitEnum) -> TimeUnitEnum:
 
 Timestep = Annotated[TimeUnitEnum, AfterValidator(resampleable)]
 TimeBucket = Annotated[TimeUnitEnum, AfterValidator(groupable)]
+
+
+def calendar_bucket(times: xr.DataArray, unit: TimeUnitEnum) -> xr.DataArray:
+    """Each timestamp's place in the cycle of ``unit``, named after its accessor."""
+    if unit is TimeUnitEnum.week:
+        # xarray has no ``.dt.week`` from 2026.12 on.
+        values = times.dt.isocalendar().week
+    else:
+        values = getattr(times.dt, unit.accessor)
+    return values.rename(unit.accessor)
 
 
 def nansum_or_nan(values, axis=None, **kwargs):
@@ -474,7 +485,7 @@ def to_angular(da, coord, period, cycle=None):
         return da
     values = da[coord]
     if cycle is not None:
-        values = getattr(values.dt, cycle.accessor)
+        values = calendar_bucket(values, cycle)
         if values.dtype.kind not in "iuf":
             raise ValueError(
                 f"cycle {cycle.value!r} is categorical, so it has no position "

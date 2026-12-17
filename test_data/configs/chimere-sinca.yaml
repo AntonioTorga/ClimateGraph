@@ -1,0 +1,111 @@
+# CHIMERE against the SINCA network, June 2021 (daily data): the catalog,
+# read-time reduction, expressions, the options of `match`, fan-out, and maps.
+environment:
+  output: ../results/chimere-sinca
+  log: verbose
+  cache: ../results/cache                # shared with extends.yaml
+  figure: {format: png, dpi: 120}
+
+variables:
+  PM25: ug/m**3
+  PM10: ug/m**3
+  PMc: ug/m**3                           # coarse fraction, computed below
+  O3: ppb
+  SO2: {unit: ppb, aggregate: max}       # any timestep keeps the maximum
+
+sources:
+  SINCA:
+    reader: sinca
+    path: ../data/SINCA-CAL-Daily-2000-2026.nc
+    vars:
+      PM25: PM25_ug|m3 [ug/m**3]
+      PM10: PM10_ug|m3 [ug/m**3]
+      PMc: = PM10 - PM25 [ug/m**3]
+      O3: O3_ppb [ppb]
+      SO2: SO2_ppb [ppb]
+  CHIMERE:
+    reader: chimere
+    path: ../data/chim_reduced_{year}-{month}.nc   # filled from the plots' `when`
+    reduce: {z: {isel: 0}}               # the surface level, at read time
+    vars:
+      PM25: PM25 [ug/m**3]
+      PM10: PM10 [ug/m**3]
+      PMc: = PM10 - PM25 [ug/m**3]
+      O3: {name: O3, unit: ppb}          # long form
+      SO2: SO2 [ppb]
+
+where:
+  centro-sur: {sites: {Region: [M, V, VI, VII]}}
+  en-la-grilla: {sites: {Region: [M, V, VI, VII, VIII, IX, XIV]}, clip_to: CHIMERE}
+  zona-central:                          # (lon, lat)
+    polygon: [[-72.5, -35.5], [-69.8, -35.5], [-69.8, -32.5], [-72.5, -32.5]]
+
+plots:
+  defaults:
+    when: 2021-06-01 .. 2021-06-30
+    grid: true
+    style: {figsize: [10, 4]}
+
+  por-estacion:
+    type: timeseries
+    compare: [SINCA, CHIMERE]
+    where: centro-sur
+    per: [site]                          # one figure per station and variable
+    vars: [PM25, PMc]
+    match: {radius: 15 km, method: gaussian}
+    title: "{var} at station {site}"
+    filename: "ts-{site}-{var}"
+    ylabel: ug/m3
+
+  semanal:
+    type: timecycle
+    compare: [SINCA, CHIMERE]
+    where: en-la-grilla
+    vars: [PM25, O3]
+    time_buckets: weekday
+    match: {support: own}                # each source over its own places
+
+  dispersion:
+    type: scatter
+    compare: [SINCA, CHIMERE]
+    where: en-la-grilla
+    vars: [O3]
+    style: {figsize: [5, 5]}
+
+  so2-en-estaciones:
+    type: timeseries
+    compare: [CHIMERE]                   # draws CHIMERE alone ...
+    match: {onto: SINCA}                 # ... sampled at the SINCA stations
+    where: centro-sur
+    vars: [SO2]
+    timestep: week
+
+  mapas:
+    type: spatial-map
+    source: CHIMERE
+    when: ["2021-06-05", "2021-06-20"]   # a list: one figure per day
+    vars: {PM25: ug/m**3, O3: ppm}       # O3 drawn in ppm here
+    bbox: [-73, -38, -69.5, -32]
+    levels: 12
+    cmap: magma
+    borders: false
+    colorbar_label: daily mean
+    style: {figsize: [6, 7]}
+
+  estaciones:
+    type: spatial-map
+    source: SINCA
+    where: en-la-grilla
+    vars: [PM25]
+    drop_nans: true
+    markersize: 70
+    style: {figsize: [6, 7]}
+
+  superpuesto:
+    type: spatial-overlay
+    sources: [CHIMERE, SINCA]
+    where: zona-central
+    vars: [PM25]
+    padding: 0.1
+    cmap: YlOrBr
+    style: {figsize: [6, 6]}
