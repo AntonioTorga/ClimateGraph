@@ -1,4 +1,7 @@
-"""Decorations (the ``decorations:`` block) — resolution, config rules, runs."""
+"""Decorations (the ``decorations:`` block): resolution and config rules.
+
+Drawing them is tested in ``tests/test_products/test_decorations.py``.
+"""
 
 from __future__ import annotations
 
@@ -19,14 +22,7 @@ from ClimateGraph.plot.decorators import (
     VLineConfig,
     _reference_value,
 )
-from ClimateGraph.plot.plots import Custom, CustomPlotConfig
 from ClimateGraph.utils.general_utils import ReferenceEnum, expand
-
-TIME_INTERVAL = "1/1/2019 - 6/1/2019"
-
-
-def _outputs(out_dir, name):
-    return list((out_dir / name).iterdir())
 
 
 @pytest.fixture
@@ -160,159 +156,9 @@ class TestLineExpansion:
         assert all(one.model_extra["color"] == "red" for _, one in expand(cfg))
 
 
-class TestDecorationVarScope:
-    def test_dataset_without_var_needs_plot_vars(self):
-        with pytest.raises(ValidationError, match="no 'var'"):
-            CustomPlotConfig(
-                type="custom",
-                subplots=[{"type": "series", "dataset": "g", "x": "time", "var": "CO"}],
-                decorations=[{"type": "hline", "dataset": "g", "at": "mean"}],
-            )
+class TestDecorationReductionKnob:
+    """`dim_reduce` is how a decoration says what to collapse and how."""
 
-    def test_literal_decoration_needs_nothing(self):
-        cfg = CustomPlotConfig(
-            type="custom",
-            subplots=[{"type": "series", "dataset": "g", "x": "time", "var": "CO"}],
-            decorations=[{"type": "hline", "at": 50}],
-        )
-        assert len(cfg.decorations) == 1
-
-
-class TestDecorationRuns:
-    def _make(self, cfg, registry, out):
-        return Custom(
-            name="combo",
-            plot_config=cfg,
-            data_registry=registry,
-            domain_registry={},
-            output_path=out,
-        )
-
-    def _config(self, decorations):
-        return CustomPlotConfig(
-            type="custom",
-            vars=["Temperatura"],
-            time=TIME_INTERVAL,
-            subplots=[{"type": "series", "dataset": "pts", "x": "time"}],
-            decorations=decorations,
-        )
-
-    def test_literal_and_derived_lines_render(self, point_surface_data, tmp_output_dir):
-        cfg = self._config(
-            [
-                {"type": "hline", "at": 50, "label": "Norma", "color": "red"},
-                {"type": "hline", "dataset": "pts", "at": "p95", "label": "P95"},
-            ]
-        )
-        self._make(cfg, {"pts": point_surface_data}, tmp_output_dir).plot()
-        assert len(_outputs(tmp_output_dir, "combo")) == 1
-
-    def test_vline_at_argmax_renders(self, point_surface_data, tmp_output_dir):
-        # A decoration is handed its data unreduced, which is what makes p95
-        # meaningful. argmax needs a series, so the other dims are named here.
-        cfg = self._config(
-            [
-                {
-                    "type": "vline",
-                    "dataset": "pts",
-                    "x": "time",
-                    "at": "argmax",
-                    "dim_reduce": {"site": "mean"},
-                }
-            ]
-        )
-        self._make(cfg, {"pts": point_surface_data}, tmp_output_dir).plot()
-        assert len(_outputs(tmp_output_dir, "combo")) == 1
-
-    def test_argmax_over_extra_dims_says_how_to_fix_it(
-        self, point_surface_data, tmp_output_dir
-    ):
-        cfg = self._config(
-            [{"type": "vline", "dataset": "pts", "x": "time", "at": "argmax"}]
-        )
-        plot = self._make(cfg, {"pts": point_surface_data}, tmp_output_dir)
-        with pytest.raises(ValueError, match="dim_reduce"):
-            plot.plot()
-
-    def test_decorations_draw_after_every_primitive(
-        self, point_surface_data, tmp_output_dir, monkeypatch
-    ):
-        # The whole point of a second pass: an annotation lands on top, over
-        # axes whose limits the primitives have already settled.
-        from ClimateGraph.plot.primitives import Series
-
-        order = []
-        primitive_render, decorator_draw = Series.render, HLine.draw
-
-        def spy_render(self, *a, **kw):
-            order.append("primitive")
-            return primitive_render(self, *a, **kw)
-
-        def spy_draw(self, *a, **kw):
-            order.append("decoration")
-            return decorator_draw(self, *a, **kw)
-
-        monkeypatch.setattr(Series, "render", spy_render)
-        monkeypatch.setattr(HLine, "draw", spy_draw)
-
-        cfg = self._config([{"type": "hline", "at": 50}])
-        self._make(cfg, {"pts": point_surface_data}, tmp_output_dir).plot()
-        assert order == ["primitive", "decoration"]
-
-    def test_expanded_positions_each_draw(
-        self, point_surface_data, tmp_output_dir, monkeypatch
-    ):
-        drawn = []
-        original = HLine.draw
-
-        def spy(self, ax, data):
-            drawn.append(self.decoration_config.at)
-            return original(self, ax, data)
-
-        monkeypatch.setattr(HLine, "draw", spy)
-        cfg = self._config(
-            [{"type": "hline", "dataset": "pts", "at": [0, "mean", "max"]}]
-        )
-        self._make(cfg, {"pts": point_surface_data}, tmp_output_dir).plot()
-        assert drawn == [0.0, ReferenceEnum.mean, ReferenceEnum.max]
-
-    def test_label_template_names_each_expansion(
-        self, point_surface_data, tmp_output_dir, monkeypatch
-    ):
-        labels = []
-        original = HLine.draw
-
-        def spy(self, ax, data):
-            labels.append(self.decoration_config.label)
-            return original(self, ax, data)
-
-        monkeypatch.setattr(HLine, "draw", spy)
-        cfg = self._config(
-            [
-                {
-                    "type": "hline",
-                    "dataset": "pts",
-                    "at": ["mean", "p95"],
-                    "label": "Obs {at}",
-                }
-            ]
-        )
-        self._make(cfg, {"pts": point_surface_data}, tmp_output_dir).plot()
-        assert labels == ["Obs mean", "Obs p95"]
-
-    def test_plain_label_survives_expansion(
-        self, point_surface_data, tmp_output_dir, monkeypatch
-    ):
-        # No placeholder: the label is used as written, not treated as a format
-        # string that silently loses braces.
-        labels = []
-        original = HLine.draw
-
-        def spy(self, ax, data):
-            labels.append(self.decoration_config.label)
-            return original(self, ax, data)
-
-        monkeypatch.setattr(HLine, "draw", spy)
-        cfg = self._config([{"type": "hline", "at": 50, "label": "Norma diaria"}])
-        self._make(cfg, {"pts": point_surface_data}, tmp_output_dir).plot()
-        assert labels == ["Norma diaria"]
+    def test_the_replacement_is_accepted(self):
+        cfg = HLineConfig(type="hline", at="mean", dataset="D", dim_reduce={"*": "max"})
+        assert cfg.dim_reduce == {"*": "max"}

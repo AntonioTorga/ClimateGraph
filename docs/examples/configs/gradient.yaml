@@ -5,37 +5,27 @@
 # Spacing comes from the coordinates, so on this grid's two-dimensional
 # latitude/longitude the result is per metre rather than per cell index.
 # `normalize` drops magnitude and shows direction alone.
-analysis:
-  output_path: "./docs/examples/output"
+environment:
+  output: ../output/gradient      # relative to this file
+  figure: {format: png, dpi: 110}
 
-data:
+variables:
+  PM25: ug/m**3
+
+sources:
   MODEL:
-    path: "./docs/examples/data/model.nc"
-    topology: RegularGrid
     reader: defaultgrid
+    path: ../data/model.nc
     vars:
-      PM25: {name: pm25, unit: "ug/m**3"}
+      PM25: pm25 [ug/m**3]
 
 plots:
   gradient:
     type: custom
-    time: "8/6/2021"
-    vars: {PM25: "ug/m**3"}
+    when: "2021-06-08"
+    vars: [PM25]
     title: "Where PM2.5 climbs: the gradient of the field"
-    figsize: [7.5, 5.5]
-    dpi: 110
-    format: png
-    subplots:
-      - type: contourf
-        dataset: MODEL
-        x: longitude
-        y: latitude
-        levels: 14
-        cmap: YlOrBr
-      - type: gradient
-        dataset: MODEL
-        x: longitude
-        y: latitude
-        thin: 3
-        normalize: true
-        color: "0.15"
+    style: {figsize: [7.5, 5.5]}
+    layers:
+      - {type: contourf, source: MODEL, x: longitude, y: latitude, levels: 14, cmap: YlOrBr}
+      - {type: gradient, source: MODEL, x: longitude, y: latitude, thin: 3, normalize: true, color: "0.15"}

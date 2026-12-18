@@ -11,6 +11,8 @@ from pydantic import BaseModel
 
 from ClimateGraph.utils.registry import RegistryMixin
 
+from .axes import config_style
+
 if TYPE_CHECKING:
     import matplotlib as mpl
     import xarray as xr
@@ -47,7 +49,7 @@ class Decorator(RegistryMixin, ABC):
         """
         self.name = name
         self.decoration_config = decoration_config
-        self.style = dict(getattr(decoration_config, "model_extra", None) or {})
+        self.style = config_style(decoration_config)
 
     @classmethod
     def get_decorator_class(cls, name: str):
@@ -70,9 +72,9 @@ class Decorator(RegistryMixin, ABC):
         Parameters
         ----------
         ax : matplotlib Axes
-            The shared axes, after the subplots pass
+            The shared axes, after the layers are drawn
         data : xr.DataArray | None
-            The decoration's data with domain, time, per-dim reductions and
+            The decoration's data with selection, period, per-dim reductions and
             unit applied but *not* reduced to the plot's axes — None when the
             decoration named no dataset.
 

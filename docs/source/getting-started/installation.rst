@@ -62,10 +62,12 @@ Verify installation
 .. code-block:: console
 
    $ ClimateGraph version
-   ClimateGraph version 0.3.0
+   ClimateGraph version 0.6.0
 
    $ ClimateGraph --help
-   [all options available haha and descriptions]
+
+``--help`` lists the commands: ``run``, ``process``, ``graph``, ``check``,
+``migrate`` and ``version``.
 
 .. _test-data:
 

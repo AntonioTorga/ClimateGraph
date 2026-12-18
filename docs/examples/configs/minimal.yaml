@@ -1,0 +1,12 @@
+environment: {output: ../output/minimal}
+
+variables: {PM25: ug/m**3}
+
+sources:
+  STATIONS:
+    reader: defaultpointsurface
+    path: ../data/stations.nc
+    vars: {PM25: "pm25 [ug/m**3]"}
+
+plots:
+  pm25: {type: timeseries, compare: [STATIONS]}

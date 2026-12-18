@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" class="cg" viewBox="0 0 1150 300" role="img" aria-label="The questions a control file answers, in the order the data flows. sources: what data exists, read by ingest. where and when: which places and periods, applied by select. compare and match: how sources meet, by compare. timestep and reduce: how values are summarised, by aggregate and reduce. plots: what to draw, by render. environment: where the figures go. Above them, variables says what each variable means; below, extends reuses another file and plots.defaults shares settings between plots.">
+<style>
+svg.cg{--slate:var(--color-foreground-secondary,#56616c);--panel:var(--color-background-secondary,#f3f5f7);--rule:var(--color-background-border,#dce1e6);--bg:var(--color-background-primary,#ffffff);--y:#ffd84a;--yt:#101418;color:var(--color-foreground-primary,#101418);background:var(--bg)}
+svg.cg text{font-family:var(--font-stack,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif);fill:currentColor}
+svg.cg circle{fill:currentColor}
+svg.cg .t{font-size:14px;font-weight:700}
+svg.cg .s{font-size:11.5px;fill:var(--slate)}
+svg.cg .k{font-family:var(--font-stack--monospace,ui-monospace,SFMono-Regular,Menlo,monospace);font-size:11px;fill:var(--slate)}
+svg.cg .lab{font-family:var(--font-stack--monospace,ui-monospace,SFMono-Regular,Menlo,monospace);font-size:12px}
+svg.cg .fn{font-family:var(--font-stack--monospace,ui-monospace,SFMono-Regular,Menlo,monospace);font-size:12px;font-weight:600}
+svg.cg .box{fill:var(--bg);stroke:currentColor;stroke-width:1.4}
+svg.cg .obj{fill:var(--panel);stroke:currentColor;stroke-width:1.8}
+svg.cg .opt{stroke-dasharray:5 4}
+svg.cg .ln{fill:none;stroke:currentColor;stroke-width:1.4}
+svg.cg .yel{fill:var(--y);stroke:var(--yt);stroke-width:1.4}
+svg.cg .sl circle{fill:var(--slate)}
+svg.cg text.on-y{fill:var(--yt)}
+</style>
+<defs><marker id="cg-ac" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker></defs>
+<rect class="box opt" x="10" y="12" width="930" height="46" rx="8"/>
+<text class="fn" x="28" y="41">variables</text><text class="s" x="120" y="41">what each variable means: the unit it is drawn in, and how it aggregates in time. Every block below uses it.</text>
+<g>
+<rect class="box" x="10" y="92" width="170" height="104" rx="8"/><text class="fn" x="95" y="116" text-anchor="middle">sources</text><text class="t" x="95" y="140" text-anchor="middle">What data?</text><text class="s" x="95" y="162" text-anchor="middle">files, reader, vars,</text><text class="s" x="95" y="178" text-anchor="middle">station table</text>
+<rect class="box" x="206" y="92" width="170" height="104" rx="8"/><text class="fn" x="291" y="116" text-anchor="middle">where · when</text><text class="t" x="291" y="140" text-anchor="middle">Which part?</text><text class="s" x="291" y="162" text-anchor="middle">stations, polygons,</text><text class="s" x="291" y="178" text-anchor="middle">a grid's footprint; dates</text>
+<rect class="box" x="402" y="92" width="170" height="104" rx="8"/><text class="fn" x="487" y="116" text-anchor="middle">compare · match</text><text class="t" x="487" y="140" text-anchor="middle">Side by side how?</text><text class="s" x="487" y="162" text-anchor="middle">a common support,</text><text class="s" x="487" y="178" text-anchor="middle">radius, method, dt</text>
+<rect class="box" x="598" y="92" width="170" height="104" rx="8"/><text class="fn" x="683" y="116" text-anchor="middle">timestep · reduce</text><text class="t" x="683" y="140" text-anchor="middle">Summarised how?</text><text class="s" x="683" y="162" text-anchor="middle">means in time, levels,</text><text class="s" x="683" y="178" text-anchor="middle">what is not on an axis</text>
+<rect class="box" x="794" y="92" width="170" height="104" rx="8"/><text class="fn" x="879" y="116" text-anchor="middle">plots</text><text class="t" x="879" y="140" text-anchor="middle">Drawn how?</text><text class="s" x="879" y="162" text-anchor="middle">type or layers, per,</text><text class="s" x="879" y="178" text-anchor="middle">titles, style</text>
+<rect class="yel" x="990" y="92" width="150" height="104" rx="8"/><text class="fn on-y" x="1065" y="116" text-anchor="middle">environment</text><text class="t on-y" x="1065" y="140" text-anchor="middle">Written where?</text><text class="s on-y" x="1065" y="162" text-anchor="middle">output, cache,</text><text class="s on-y" x="1065" y="178" text-anchor="middle">workers, format</text>
+</g>
+<g>
+<line class="ln" x1="182" y1="144" x2="202" y2="144" marker-end="url(#cg-ac)"/>
+<line class="ln" x1="378" y1="144" x2="398" y2="144" marker-end="url(#cg-ac)"/>
+<line class="ln" x1="574" y1="144" x2="594" y2="144" marker-end="url(#cg-ac)"/>
+<line class="ln" x1="770" y1="144" x2="790" y2="144" marker-end="url(#cg-ac)"/>
+<line class="ln" x1="966" y1="144" x2="986" y2="144" marker-end="url(#cg-ac)"/>
+</g>
+<g class="k" text-anchor="middle">
+<text x="95" y="218">→ ingest</text><text x="291" y="218">→ select</text><text x="487" y="218">→ compare</text><text x="683" y="218">→ aggregate, reduce</text><text x="879" y="218">→ render</text><text x="1065" y="218">→ files, cache</text>
+</g>
+<text class="s" x="10" y="238">the planner's step for each block (Architecture overview)</text>
+<rect class="box opt" x="10" y="252" width="1130" height="40" rx="8"/>
+<text class="fn" x="28" y="277">extends</text><text class="s" x="100" y="277">builds on another file and overrides only what changes.</text>
+<text class="fn" x="500" y="277">plots.defaults</text><text class="s" x="620" y="277">settings every plot shares; what a plot writes wins.</text>
+</svg>

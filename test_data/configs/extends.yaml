@@ -1,0 +1,15 @@
+# chimere-sinca.yaml for one week, with a wider search radius and two workers.
+# Mappings merge key by key; lists and single values replace.
+extends: chimere-sinca.yaml
+
+environment:
+  output: ../results/extends
+  workers: 2                             # a local dask cluster
+
+plots:
+  defaults:
+    when: 2021-06-07 .. 2021-06-13
+  por-estacion:
+    match: {radius: 30 km}               # method: gaussian is inherited
+  mapas:
+    when: "2021-06-10"

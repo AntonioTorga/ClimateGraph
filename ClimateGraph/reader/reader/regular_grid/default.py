@@ -8,9 +8,12 @@ from pathlib import Path
 
 import dask
 import dask.array as da
+import netCDF4
+import numpy as np
+import pandas as pd
 import xarray as xr
 
-from ClimateGraph.utils.dataset_utils import dim_reduction
+from ClimateGraph.utils.dataset_utils import reduce_vars
 from ClimateGraph.utils.general_utils import manage_path
 
 from ..reader import Reader, ReadSpec
@@ -25,7 +28,13 @@ def _read_one(path: Path, cls: type, spec: ReadSpec) -> xr.Dataset:
     with xr.open_dataset(path, engine="netcdf4", chunks=None) as ds:
         ds = cls._preprocess(ds, spec)
         # Before `load`, so a dropped level is never read off disk.
-        ds = dim_reduction(ds, cls._per_file_reduce(spec), name=path.stem).load()
+        ds = reduce_vars(
+            ds,
+            cls._per_file_reduce(spec),
+            spec.vars,
+            skip=(cls.concat_dim,),
+            name=path.stem,
+        ).load()
     # A fresh object, holding no reference to the closed file store.
     return xr.Dataset(ds.data_vars, coords=ds.coords, attrs=ds.attrs)
 
@@ -81,6 +90,46 @@ class DefaultRegularGridReader(Reader):
         ``manage_path`` raises on a non-sortable glob belongs here.
         """
         return manage_path(spec.paths, sort=True)
+
+    @classmethod
+    def time_names(cls) -> list[str]:
+        """The file-native names of the time coordinate: the rename map's, then ``time``."""
+        return [k for k, v in cls.rename.items() if v == "time"] + ["time"]
+
+    @classmethod
+    def file_time_spans(
+        cls, paths: list[Path]
+    ) -> list[tuple[pd.Timestamp, pd.Timestamp] | None]:
+        """Each file's span from its time variable, read on its own.
+
+        One file at a time: libnetcdf is not thread-safe.
+        """
+        return [cls._header_span(Path(p)) for p in paths]
+
+    @classmethod
+    def _header_span(cls, path: Path) -> tuple[pd.Timestamp, pd.Timestamp] | None:
+        """First and last time of one file, from its CF time variable; None if it has none."""
+        try:
+            with netCDF4.Dataset(path) as nc:
+                for name in cls.time_names():
+                    var = nc.variables.get(name)
+                    units = getattr(var, "units", None) if var is not None else None
+                    if not units or "since" not in units:
+                        continue
+                    raw = np.asarray(var[:], dtype=float).ravel()
+                    if raw.size == 0:
+                        return None
+                    first, last = netCDF4.num2date(
+                        [np.nanmin(raw), np.nanmax(raw)],
+                        units,
+                        getattr(var, "calendar", "standard"),
+                        only_use_cftime_datetimes=False,
+                        only_use_python_datetimes=True,
+                    )
+                    return pd.Timestamp(first), pd.Timestamp(last)
+        except (OSError, ValueError):
+            return None
+        return None
 
     @classmethod
     def _per_file_reduce(cls, spec: ReadSpec) -> dict:

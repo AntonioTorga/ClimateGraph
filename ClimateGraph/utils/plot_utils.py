@@ -4,6 +4,7 @@ Histogram geometry, the choice of bin boundaries, and output naming — kept
 apart from the primitives that draw and the plots that write.
 """
 
+import re
 from pathlib import Path
 from string import Formatter
 
@@ -11,13 +12,35 @@ import numpy as np
 from matplotlib.ticker import MaxNLocator
 
 from ClimateGraph.utils.general_utils import ReductionMethodEnum
+from ClimateGraph.utils.table_utils import strip_accents
 
-# The vocabulary a `filename:` or `title:` template may reference, singular
-# because that is how one figure reads.
-AXIS_TOKENS = {"time": "time", "domains": "domain", "vars": "var"}
+# What a filename may hold, as opposed to what a title may.
+_UNSAFE = re.compile(r"[^A-Za-z0-9._-]+")
 
 
-def unknown_tokens(template: str) -> list[str]:
+def slugify(text) -> str:
+    """Reduce a display name to something that belongs in a filename.
+
+    Accents are folded rather than dropped, so ``"Peñalolén"`` stays legible
+    as ``Penalolen`` instead of losing letters. Runs of anything else collapse
+    to a single dash. Case is left alone: it is a choice the name made, and
+    folding it would rename every output that already exists.
+
+    Parameters
+    ----------
+    text : Any
+        The display name. Stringified, so a numeric station id is fine.
+
+    Returns
+    -------
+    str
+        The slug. Empty input gives an empty slug.
+    """
+    folded = strip_accents(str(text))
+    return _UNSAFE.sub("-", folded).strip("-")
+
+
+def unknown_tokens(template: str, vocabulary: list[str]) -> list[str]:
     """Token names a template references that no figure can supply.
 
     Checked at config time, so a typo is an error naming the vocabulary
@@ -27,6 +50,8 @@ def unknown_tokens(template: str) -> list[str]:
     ----------
     template : str
         A ``filename:`` or ``title:`` value.
+    vocabulary : list[str]
+        The names a figure supplies.
 
     Returns
     -------
@@ -39,7 +64,7 @@ def unknown_tokens(template: str) -> list[str]:
         If the template's braces are malformed.
     """
     referenced = {name for _, name, _, _ in Formatter().parse(template) if name}
-    return sorted(referenced - set(AXIS_TOKENS.values()))
+    return sorted(referenced - set(vocabulary))
 
 
 def compose_filename(

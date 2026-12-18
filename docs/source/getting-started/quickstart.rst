@@ -2,138 +2,104 @@ Quickstart
 ==========
 
 Everything ClimateGraph does is driven by one control file. This page walks the
-smallest useful one, then extends it to give a brief look into the versatility of ClimateGraph
+smallest useful one, then extends it to compare a model with stations.
 
 A minimal control file
 ----------------------
 
-Three blocks: where output goes, what data to read, what to draw.
+Four blocks: where output goes, which variables exist, what data to read, what to draw.
 
 .. code-block:: yaml
 
-   analysis:
-     output_path: "./results/quickstart/"
+   environment:
+     output: ./results/quickstart      # relative to this file
 
-   data:
+   variables:
+     PM25: ug/m**3                     # the unit PM25 is drawn in
+
+   sources:
      CHIM:
-       path: "./data/chim-20*.nc"
-       topology: RegularGrid
        reader: chimere
+       path: ./data/chim_*_fdcyt.nc
+       vars:
+         PM25: PM25 [ug/m**3]          # file variable [its unit]
 
    plots:
      map:
        type: spatial-map
-       data: CHIM
-       vars: PM25
+       source: CHIM
+       when: 2021-06
 
-- ``analysis.output_path`` is the only required setting in its block.
-- ``data`` maps a **name you choose** (``CHIM``) to a dataset. ``topology`` says
-  what shape the data has, ``reader`` says how to parse it, based on a set of supported data sources,
-  and ``path`` accepts a single path, a glob, or a list.
+- ``environment.output`` is the only required setting in its block.
+- ``variables`` lists every variable a plot may draw, with the unit it is drawn in.
+- ``sources`` maps a **name you choose** (``CHIM``) to a dataset. ``reader`` says
+  how to read it, and from that, what form it takes: a grid, stations or rows.
+  ``path`` is a glob, a list of globs, or one path. ``vars`` maps your names to the
+  file's variables and their units.
 - ``plots`` maps a **name you choose** (``map``) to a figure, referring to the
-  dataset by the handle you gave it.
+  source by the name you gave it. ``when: 2021-06`` is all of June 2021.
 
-Omitting ``vars`` when defining a dataset (CHIM in this case) keeps every variable referable under its native name.
-Not easy to pull off when comparing one or more datasets (names must match natively)
-
-Run it
-------
+Check it, then run it
+---------------------
 
 .. code-block:: console
 
+   $ ClimateGraph check config.yaml
    $ ClimateGraph run config.yaml
 
-Figures are written to ``output_path/<plot_name>/`` — here
-``./results/quickstart/map/``. The filename encodes the variable and the
-resolved time window unless you override it with ``filename``. Be careful with this because
-if a plot block produces more than one plot it can overwrite them (iterates through domains, vars, and time domains)
+``check`` validates every key and counts the figures without reading any data.
+A misspelt key is an error naming where it is (``plots.map.sorce``).
 
-For verbose logging from ClimateGraph itself:
+Figures are written to ``output/<plot name>/``, here ``./results/quickstart/map/``.
+Every step is saved in ``output/cache``. A second ``run`` draws from the cache
+without opening the model files, so changing a title or a colour map costs seconds.
+
+For more detail on what the run does:
 
 .. code-block:: console
 
-   $ ClimateGraph run config.yaml --debug
+   $ ClimateGraph run config.yaml --verbose
 
-Declaring variables and units
------------------------------
+Comparing a model with stations
+-------------------------------
 
-Naming variables explicitly lets you rename them and attach units, which in turn
-enables conversion at plot time:
+Add a station network and a plot that compares the two:
 
 .. code-block:: yaml
 
-   data:
+   sources:
      SINCA:
-       path: "./data/SINCA*.nc"
-       topology: PointSurface
-       reader: sinca
+       reader: station-per-file
+       path: ./data/sinca/{site}.csv      # one file per station
+       sites:
+         table: ./data/sinca/stations.csv
+         key: station                     # the column matching the file names
+         id: name                         # the column naming each station
        vars:
-         PM25:
-           name: PM25_ug|m3
-           unit: "ug/m**3"
+         PM25: PM25 [ug/m**3]
 
-``name`` is the variable as it appears in the file; ``PM25`` is what you call it
-everywhere else in the config. ``unit`` is a `pint <https://pint.readthedocs.io>`_
-unit string.
-
-Comparing two datasets
-----------------------
-
-Add a second dataset and give the plot a list. A timeseries reduces each dataset
-over space and draws one line per dataset:
-
-.. code-block:: yaml
+   where:
+     centro: {sites: [Parque O'Higgins, Cerrillos, 190]}   # by name or by key
 
    plots:
      comparison:
        type: timeseries
-       data: [SINCA, CHIM]
-       time: "1/6/2021 - 30/6/2021"
-       vars: {PM25: "ug/m**3"}
+       compare: [SINCA, CHIM]
+       where: centro
+       when: 2021-06-01 .. 2021-06-30
 
-Dates are **day-first**. A bare coarse date spans its bucket, so ``"6/2021"``
-means all of June 2021.
+``compare`` brings both sources to one support. Here that is the stations: the
+model is sampled at each of them, and wherever a station has no value the model is
+blanked too. Both lines then cover the same places and hours.
 
-By default each dataset is reduced over *its own* geometry — a station-network
-mean against a whole-grid mean. To sample the model *at the station locations*
-instead, attach a resampling domain:
+``where: centro`` keeps three stations. Only their three files are opened.
 
-.. code-block:: yaml
-
-   domains:
-     at_stations:
-       type: all
-       resample_to: SINCA
-
-   plots:
-     comparison:
-       type: timeseries
-       data: [SINCA, CHIM]
-       domains: [at_stations]
-       time: "1/6/2021 - 30/6/2021"
-       vars: {PM25: "ug/m**3"}
-
-A domain does two things in order: an optional **reprojection**, requested with
-``resample_to`` and available on every domain type, that reprojects from the spatial structure
-of one dataset to another, followed by a **filter**,
-chosen with ``type``. ``all`` is the filter that keeps everything, so ``type:
-all`` plus ``resample_to`` is a pure reprojection with no subsetting.
-
-The two steps combine. Because ``region`` is an attribute of the *stations* and
-does not exist on the model grid, filtering a model by it is only possible once
-the grid has been sampled at the stations — one domain expresses both:
-
-.. code-block:: yaml
-
-   domains:
-     region13_at_stations:
-       type: attr
-       resample_to: SINCA
-       field_name: region
-       field_value: 13
+To get one figure per station, add ``per: [site]``.
 
 Where to go next
 ----------------
 
-- :doc:`../reference/control-file` — every field of every block in the config file.
-- :doc:`../about/overview` — how the pieces fit together internally.
+- :doc:`../configuration/index`: what a control file defines, and every option of every block.
+- :doc:`../configuration/datasets`: the files each reader accepts and what reading them costs.
+- :doc:`examples`: one figure of each plot type and layer, with its control file.
+- :doc:`../architecture/index`: how the pieces fit together internally.

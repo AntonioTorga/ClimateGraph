@@ -44,15 +44,21 @@ def main() -> int:
             failed.append((name, f"{type(err).__name__}: {err}"))
             continue
 
-        produced = sorted((OUTPUT / name).glob("*"))
+        # Each example writes to output/<name>/<plot>/; its cache sits beside the plots.
+        produced = sorted(
+            p
+            for p in (OUTPUT / name).glob("*/*")
+            if p.suffix in (".png", ".jpg") and p.parent.name != "cache"
+        )
         if not produced:
             failed.append((name, "ran, but produced no figure"))
             continue
 
-        target = STATIC / f"{name}.png"
-        shutil.copyfile(produced[0], target)
-        size = target.stat().st_size // 1024
-        print(f"  {name:16s} -> {target.relative_to(REPO)} ({size} KB)")
+        for target, figure in _targets(name, produced):
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(figure, target)
+            size = target.stat().st_size // 1024
+            print(f"  {name:16s} -> {target.relative_to(REPO)} ({size} KB)")
 
     if OUTPUT.exists():
         shutil.rmtree(OUTPUT)
@@ -60,6 +66,21 @@ def main() -> int:
     for name, why in failed:
         print(f"  FAILED {name}: {why}", file=sys.stderr)
     return 1 if failed else 0
+
+
+def _targets(name: str, produced: list[Path]) -> list[tuple[Path, Path]]:
+    """Where each figure goes: ``<name>`` alone, else ``<name>/<plot>[-n]``; it keeps its format."""
+    if len(produced) == 1:
+        return [(STATIC / f"{name}{produced[0].suffix}", produced[0])]
+    by_plot: dict[str, list[Path]] = {}
+    for figure in produced:
+        by_plot.setdefault(figure.parent.name, []).append(figure)
+    targets = []
+    for plot, figures in by_plot.items():
+        for n, figure in enumerate(figures, start=1):
+            stem = plot if len(figures) == 1 else f"{plot}-{n}"
+            targets.append((STATIC / name / f"{stem}{figure.suffix}", figure))
+    return targets
 
 
 if __name__ == "__main__":

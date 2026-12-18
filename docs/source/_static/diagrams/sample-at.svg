@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" class="cg" viewBox="0 0 960 270" role="img" aria-label="Three steps of sample_at: the cell nearest the measurement, the model time nearest the measurement's time, and the model's value at that time and cell.">
+<style>
+svg.cg{--slate:var(--color-foreground-secondary,#56616c);--panel:var(--color-background-secondary,#f3f5f7);--rule:var(--color-background-border,#dce1e6);--bg:var(--color-background-primary,#ffffff);--y:#ffd84a;--yt:#101418;color:var(--color-foreground-primary,#101418);background:var(--bg)}
+svg.cg text{font-family:var(--font-stack,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif);fill:currentColor}
+svg.cg circle{fill:currentColor}
+svg.cg .t{font-size:14px;font-weight:700}
+svg.cg .s{font-size:11.5px;fill:var(--slate)}
+svg.cg .k{font-family:var(--font-stack--monospace,ui-monospace,SFMono-Regular,Menlo,monospace);font-size:11px;fill:var(--slate)}
+svg.cg .lab{font-family:var(--font-stack--monospace,ui-monospace,SFMono-Regular,Menlo,monospace);font-size:12px}
+svg.cg .fn{font-family:var(--font-stack--monospace,ui-monospace,SFMono-Regular,Menlo,monospace);font-size:12px;font-weight:600}
+svg.cg .box{fill:var(--bg);stroke:currentColor;stroke-width:1.4}
+svg.cg .obj{fill:var(--panel);stroke:currentColor;stroke-width:1.8}
+svg.cg .opt{stroke-dasharray:5 4}
+svg.cg .ln{fill:none;stroke:currentColor;stroke-width:1.4}
+svg.cg .yel{fill:var(--y);stroke:var(--yt);stroke-width:1.4}
+svg.cg .sl circle{fill:var(--slate)}
+svg.cg text.on-y{fill:var(--yt)}
+</style>
+<defs><marker id="cg-a5" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker></defs>
+<rect class="box" x="30" y="40" width="182" height="182"/>
+<rect x="134" y="92" width="26" height="26" fill="currentColor" opacity=".25"/>
+<path class="ln" d="M56 40V222M82 40V222M108 40V222M134 40V222M160 40V222M186 40V222M30 66H212M30 92H212M30 118H212M30 144H212M30 170H212M30 196H212" style="stroke-width:1;opacity:.5"/>
+<g class="sl"><circle cx="40" cy="212" r="3.5"/><circle cx="60.6" cy="191.75" r="3.5"/><circle cx="81.25" cy="171.5" r="3.5"/><circle cx="101.9" cy="151.25" r="3.5"/><circle cx="122.5" cy="131" r="3.5"/><circle cx="163.75" cy="90.5" r="3.5"/><circle cx="184.4" cy="70.25" r="3.5"/><circle cx="205" cy="50" r="3.5"/></g>
+<circle cx="143.1" cy="110.75" r="6"/>
+<text class="t" x="121" y="252" text-anchor="middle">1 · the nearest cell</text>
+<line class="ln" x1="222" y1="131" x2="286" y2="131" marker-end="url(#cg-a5)"/>
+<line class="ln" x1="300" y1="140" x2="700" y2="140"/>
+<line class="ln" x1="300" y1="128" x2="300" y2="152"/><line class="ln" x1="500" y1="124" x2="500" y2="156" style="stroke-width:3"/><line class="ln" x1="700" y1="128" x2="700" y2="152"/>
+<text class="s" x="300" y="174" text-anchor="middle">08:00</text><text class="t" x="500" y="176" text-anchor="middle" style="font-size:13px">09:00</text><text class="s" x="700" y="174" text-anchor="middle">10:00</text>
+<text class="s" x="300" y="192" text-anchor="middle">model</text><text class="s" x="500" y="194" text-anchor="middle">model</text><text class="s" x="700" y="192" text-anchor="middle">model</text>
+<text class="lab" x="470" y="88" text-anchor="middle">measured at 08:57</text>
+<path class="ln" d="M470 96 C470 110 490 112 496 120" marker-end="url(#cg-a5)"/>
+<text class="t" x="500" y="252" text-anchor="middle">2 · the nearest model time</text>
+<line class="ln" x1="712" y1="131" x2="736" y2="131" marker-end="url(#cg-a5)"/>
+<rect class="box" x="740" y="84" width="200" height="94" rx="8"/>
+<text class="lab" x="840" y="124" text-anchor="middle">model[09:00, cell]</text>
+<text class="s" x="840" y="148" text-anchor="middle">one value per measurement</text>
+<text class="s" x="840" y="206" text-anchor="middle">40 measurements → 40 values</text>
+<text class="t" x="840" y="252" text-anchor="middle">3 · the value</text>
+</svg>

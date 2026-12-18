@@ -1,33 +1,31 @@
-# A gridded field with the station observations drawn over it.
-analysis:
-  output_path: "./docs/examples/output"
+# A grid with the station values drawn over it: `sources: [grid, stations]`.
+environment:
+  output: ../output/spatial-overlay      # relative to this file
+  figure: {format: png, dpi: 110}
 
-data:
+variables:
+  PM25: ug/m**3
+
+sources:
   STATIONS:
-    path: "./docs/examples/data/stations.nc"
-    topology: PointSurface
     reader: defaultpointsurface
+    path: ../data/stations.nc
     vars:
-      PM25: {name: pm25, unit: "ug/m**3"}
+      PM25: pm25 [ug/m**3]
   MODEL:
-    path: "./docs/examples/data/model.nc"
-    topology: RegularGrid
     reader: defaultgrid
+    path: ../data/model.nc
     vars:
-      PM25: {name: pm25, unit: "ug/m**3"}
+      PM25: pm25 [ug/m**3]
 
 plots:
   spatial-overlay:
     type: spatial-overlay
-    base: MODEL
-    superposed: STATIONS
-    time: "8/6/2021"
-    vars: {PM25: "ug/m**3"}
-    cmap: YlOrBr
+    sources: [MODEL, STATIONS]
+    when: "2021-06-08"
+    vars: [PM25]
     levels: 14
+    cmap: YlOrBr
     drop_nans: true
-    markersize: 110
-    title: "Stations over the modelled field"
-    figsize: [7, 5.5]
-    dpi: 110
-    format: png
+    title: Stations over the modelled field
+    style: {figsize: [7, 5.5]}

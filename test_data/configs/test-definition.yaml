@@ -1,88 +1,62 @@
-analysis:
-  output_path:  "./test_data/results/test-definition/"
-  debug: True
+# WRF against the DMC network, January 2019: every named plot type and the
+# three kinds of `where`. tests/test_integration/test_test_definition.py runs it.
+environment:
+  output: ../results/test-definition
+  log: debug
 
-data:
+variables:
+  Temperatura: kelvin
+  Presion: pascal
+
+sources:
   WRF_D02:
-    path: "./test_data/data/wrf-20*.nc"
-    topology: RegularGrid
     reader: wrf
+    path: ../data/wrf-20*.nc               # a glob
     vars:
-      Temperatura:
-        name: T2
-        unit: "kelvin"
-      Presion:
-        name: PSFC
-        unit: "pascal"
+      Temperatura: T2 [kelvin]
+      Presion: PSFC [pascal]
   DMC:
-    path: "./test_data/data/dmc*.nc"
-    topology: PointSurface
-    reader: DMC
+    reader: dmc
+    path: ../data/dmc*.nc
     vars:
-      Temperatura:
-        name: temperatura
-        unit: "degC"
-      Presion:
-        name: presionEstacion
-        unit: "hectopascal"
-domains:
+      Temperatura: temperatura [degC]     # converted to kelvin, the unit in variables:
+      Presion: presionEstacion [hectopascal]
 
-  RM:
-    type: attr
-    resample_to: DMC
-    radius_of_influence: 10000
-    field_name: region
-    field_value:  13
-  Litoral:
-    type: attr
-    resample_to: DMC
-    radius_of_influence: 10000
-    field_name: zonaGeografica
-    field_value: Litoral
-  Poly1:
-    type: polygon
-    vertex: [[-73.51507, -33.43938],[-73.51507, -36.46943],[-69.68720, -36.46943],[-69.68720, -33.43938]]
+where:
+  RM: {sites: {region: 13}}               # by a station attribute
+  Litoral: {sites: {zonaGeografica: Litoral}}
+  Poly1:                                  # (lon, lat) vertices
+    polygon:
+      - [-73.51507, -33.43938]
+      - [-73.51507, -36.46943]
+      - [-69.6872, -36.46943]
+      - [-69.6872, -33.43938]
+
 plots:
+  defaults:
+    when: 1/1/2019 - 1/2/2019             # day first; ISO with `..` works too
   ts:
     type: timeseries
-    data: ["DMC", "WRF_D02"]
-    domains: ["RM", "Litoral"]
-    time: 1/1/2019-1/2/2019
-    timestep: "D"
-    vars:
-      Temperatura: kelvin
-      Presion: pascal
+    compare: [DMC, WRF_D02]
+    match: {radius: 10 km, cosample: false}
+    where: [RM, Litoral]                  # a list: one figure per place
+    timestep: D
   scatter:
     type: scatter
-    data: ["DMC", "WRF_D02"]
-    domains: ["RM"]
-    time: 1/1/2019-1/2/2019
-    timestep: "D"
+    compare: [DMC, WRF_D02]               # x, then y
+    match: {radius: 10 km, cosample: false}
+    where: RM
+    timestep: D
     dimension: time
-    vars:
-      Temperatura: kelvin
-      Presion: pascal
   so:
     type: spatial-overlay
-    base: WRF_D02
-    superposed: DMC
-    domains: ["Poly1"]
-    vars:
-      Temperatura: kelvin
-      Presion: pascal
-    time: 1/1/2019-1/2/2019
-    reduction_method: mean
+    sources: [WRF_D02, DMC]               # the field, then the stations over it
+    where: Poly1
   map_grid:
     type: spatial-map
-    data: WRF_D02
-    vars:
-      Temperatura: kelvin
-    time: 1/1/2019-1/2/2019
-    reduction_method: mean
+    source: WRF_D02
+    vars: [Temperatura]
   map_point:
     type: spatial-map
-    data: DMC
-    vars:
-      Temperatura: kelvin
-    time: 1/1/2019-1/2/2019
-    reduction_method: mean
+    source: DMC
+    vars: [Temperatura]

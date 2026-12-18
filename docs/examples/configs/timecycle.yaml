@@ -1,31 +1,34 @@
-# Mean diurnal cycle. The first dataset listed is the reference and gets the
-# standard-deviation band.
-analysis:
-  output_path: "./docs/examples/output"
+# Mean diurnal cycle. The first source listed is the reference and gets the
+# standard-deviation band. `support: own` averages each source over its own
+# places — the whole network against the whole grid — and the figure is marked
+# as not co-sampled.
+environment:
+  output: ../output/timecycle      # relative to this file
+  figure: {format: png, dpi: 110}
 
-data:
+variables:
+  PM25: ug/m**3
+
+sources:
   STATIONS:
-    path: "./docs/examples/data/stations.nc"
-    topology: PointSurface
     reader: defaultpointsurface
+    path: ../data/stations.nc
     vars:
-      PM25: {name: pm25, unit: "ug/m**3"}
+      PM25: pm25 [ug/m**3]
   MODEL:
-    path: "./docs/examples/data/model.nc"
-    topology: RegularGrid
     reader: defaultgrid
+    path: ../data/model.nc
     vars:
-      PM25: {name: pm25, unit: "ug/m**3"}
+      PM25: pm25 [ug/m**3]
 
 plots:
   timecycle:
     type: timecycle
-    data: [STATIONS, MODEL]
-    time: "1/6/2021 - 14/6/2021"
+    compare: [STATIONS, MODEL]
+    match: {support: own}
+    when: 2021-06-01 .. 2021-06-14
+    vars: [PM25]
     time_buckets: hour
-    vars: {PM25: "ug/m**3"}
-    title: "Mean diurnal cycle of PM2.5"
-    figsize: [8, 4.5]
     grid: true
-    dpi: 110
-    format: png
+    title: Mean diurnal cycle of PM2.5
+    style: {figsize: [8, 4.5]}

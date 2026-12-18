@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" class="cg" viewBox="0 0 1110 210" role="img" aria-label="The chain for one use: ingest, select, optional units, compare, pick, optional aggregate, leaf; without compare, or with support own, compare and pick are skipped; a grid leaf goes through reduce and becomes a layer ready to draw.">
+<style>
+svg.cg{--slate:var(--color-foreground-secondary,#56616c);--panel:var(--color-background-secondary,#f3f5f7);--rule:var(--color-background-border,#dce1e6);--bg:var(--color-background-primary,#ffffff);--y:#ffd84a;--yt:#101418;color:var(--color-foreground-primary,#101418);background:var(--bg)}
+svg.cg text{font-family:var(--font-stack,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif);fill:currentColor}
+svg.cg circle{fill:currentColor}
+svg.cg .t{font-size:14px;font-weight:700}
+svg.cg .s{font-size:11.5px;fill:var(--slate)}
+svg.cg .k{font-family:var(--font-stack--monospace,ui-monospace,SFMono-Regular,Menlo,monospace);font-size:11px;fill:var(--slate)}
+svg.cg .lab{font-family:var(--font-stack--monospace,ui-monospace,SFMono-Regular,Menlo,monospace);font-size:12px}
+svg.cg .fn{font-family:var(--font-stack--monospace,ui-monospace,SFMono-Regular,Menlo,monospace);font-size:12px;font-weight:600}
+svg.cg .box{fill:var(--bg);stroke:currentColor;stroke-width:1.4}
+svg.cg .obj{fill:var(--panel);stroke:currentColor;stroke-width:1.8}
+svg.cg .opt{stroke-dasharray:5 4}
+svg.cg .ln{fill:none;stroke:currentColor;stroke-width:1.4}
+svg.cg .yel{fill:var(--y);stroke:var(--yt);stroke-width:1.4}
+svg.cg .sl circle{fill:var(--slate)}
+svg.cg text.on-y{fill:var(--yt)}
+</style>
+<defs><marker id="cg-a2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker></defs>
+<rect class="box" x="10" y="40" width="110" height="52" rx="8"/><text class="t" x="65" y="71" text-anchor="middle">ingest</text>
+<rect class="box" x="150" y="40" width="110" height="52" rx="8"/><text class="t" x="205" y="71" text-anchor="middle">select</text>
+<rect class="box opt" x="290" y="40" width="110" height="52" rx="8"/><text class="t" x="345" y="71" text-anchor="middle">units</text>
+<rect class="box" x="430" y="40" width="110" height="52" rx="8"/><text class="t" x="485" y="71" text-anchor="middle">compare</text>
+<rect class="box" x="570" y="40" width="110" height="52" rx="8"/><text class="t" x="625" y="71" text-anchor="middle">pick</text>
+<rect class="box opt" x="710" y="40" width="110" height="52" rx="8"/><text class="t" x="765" y="71" text-anchor="middle">aggregate</text>
+<rect class="box" x="850" y="40" width="110" height="52" rx="26"/><text class="t" x="905" y="71" text-anchor="middle">leaf</text>
+<line class="ln" x1="122" y1="66" x2="146" y2="66" marker-end="url(#cg-a2)"/>
+<line class="ln" x1="262" y1="66" x2="286" y2="66" marker-end="url(#cg-a2)"/>
+<line class="ln" x1="402" y1="66" x2="426" y2="66" marker-end="url(#cg-a2)"/>
+<line class="ln" x1="542" y1="66" x2="566" y2="66" marker-end="url(#cg-a2)"/>
+<line class="ln" x1="682" y1="66" x2="706" y2="66" marker-end="url(#cg-a2)"/>
+<line class="ln" x1="822" y1="66" x2="846" y2="66" marker-end="url(#cg-a2)"/>
+<path class="ln" d="M345 94 C345 135 380 140 420 140 L680 140 C730 140 765 130 765 98" marker-end="url(#cg-a2)"/>
+<text class="s" x="555" y="162" text-anchor="middle">without compare, or with support: own</text>
+<rect class="box" x="850" y="140" width="110" height="52" rx="8"/><text class="t" x="905" y="171" text-anchor="middle">reduce</text>
+<line class="ln" x1="905" y1="94" x2="905" y2="136" marker-end="url(#cg-a2)"/><text class="s" x="913" y="122">if a grid</text>
+<rect class="box" x="990" y="140" width="110" height="52" rx="8"/><text class="t" x="1045" y="163" text-anchor="middle">layer, ready</text><text class="s" x="1045" y="181" text-anchor="middle">DataArray</text>
+<line class="ln" x1="962" y1="166" x2="986" y2="166" marker-end="url(#cg-a2)"/>
+<text class="s" x="65" y="24" text-anchor="middle">one per source</text>
+<text class="s" x="485" y="24" text-anchor="middle">one per plot</text>
+<text class="s" x="625" y="24" text-anchor="middle">one per source</text>
+</svg>

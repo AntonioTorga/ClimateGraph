@@ -56,6 +56,7 @@ intersphinx_mapping = {
 
 html_theme = "furo"
 html_static_path = ["_static"]
+html_css_files = ["diagrams.css"]
 html_title = f"ClimateGraph {release}"
 html_theme_options = {
     "source_repository": "https://github.com/AntonioTorga/ClimateGraph/",

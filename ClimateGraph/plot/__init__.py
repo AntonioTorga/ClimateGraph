@@ -1,11 +1,4 @@
-"""Figure generation and the plot types available."""
+"""Drawing: primitives, decorations, and rendering a figure from its layers."""
 
-import importlib
-import pkgutil
-
-for module in pkgutil.iter_modules(__path__):
-    importlib.import_module(f"{__name__}.{module.name}")
-
-from .plot import Plot
-
-__all__ = ["Plot"]
+# Importing these registers every primitive and decoration.
+from . import decorators, primitives

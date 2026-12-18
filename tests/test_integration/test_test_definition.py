@@ -1,16 +1,13 @@
 """End-to-end run of ``test_data/configs/test-definition.yaml``.
 
-This is the canonical integration check: it loads the only YAML in
-``test_data/configs/`` that points exclusively at on-disk samples (the
-others reference paths on a CR2 NFS share). It rewrites the output path
-to a tmp dir so the test is hermetic.
+The test writes a config that extends it with the output in a tmp dir, and runs that.
 
 Figure sanity:
 - Every plot block produces at least the expected output filenames.
 - Each saved JPG is a non-trivial image (loads with PIL, > a few KB).
 
 For pixel-level regression, see ``compare_to_baseline`` below: pass
-``CLIMATEGRAPH_UPDATE_BASELINES=1`` to refresh the committed baselines in
+``CLIMATEGRAPH_UPDATE_BASELINES=1`` to refresh the baselines in
 ``tests/baseline_images/``; otherwise every run compares saved JPGs against
 those baselines via ``matplotlib.testing.compare.compare_images`` (RMS).
 """
@@ -23,7 +20,6 @@ from pathlib import Path
 
 import numpy as np
 import pytest
-import yaml
 from PIL import Image
 
 from ClimateGraph.appkernel import AppKernel
@@ -42,8 +38,8 @@ EXPECTED_FILES = {
         "ts-RM-Presion-01-01-2019_01-02-2019.jpg",
     ],
     "scatter": [
-        # Scatter uses the RM resample domain (obs vs model co-located at the
-        # region-13 stations), so the domain slot reads `RM`.
+        # Scatter compares obs and model at the region-13 stations, so the
+        # where slot reads `RM`.
         "scatter-RM-Temperatura-01-01-2019_01-02-2019.jpg",
         "scatter-RM-Presion-01-01-2019_01-02-2019.jpg",
     ],
@@ -51,13 +47,13 @@ EXPECTED_FILES = {
         "spatial_overlay-Poly1-Temperatura-WRF_D02-DMC-01-01-2019_01-02-2019.jpg",
         "spatial_overlay-Poly1-Presion-WRF_D02-DMC-01-01-2019_01-02-2019.jpg",
     ],
-    # SpatialMap takes a single dataset and no `domains:` key → blank domain
-    # slot. WRF_D02 (RegularGrid) renders contourf, DMC (PointSurface) scatter.
+    # A spatial map with no `where` has no where slot. WRF_D02 (a Grid)
+    # renders contourf, DMC (Points) scatter.
     "map_grid": [
-        "spatial_map--Temperatura-WRF_D02-01-01-2019_01-02-2019.jpg",
+        "spatial_map-Temperatura-WRF_D02-01-01-2019_01-02-2019.jpg",
     ],
     "map_point": [
-        "spatial_map--Temperatura-DMC-01-01-2019_01-02-2019.jpg",
+        "spatial_map-Temperatura-DMC-01-01-2019_01-02-2019.jpg",
     ],
 }
 
@@ -79,16 +75,8 @@ def _rms_difference(a: Path, b: Path) -> float:
 @pytest.fixture
 def rewritten_config(test_data_dir, tmp_output_dir, tmp_path):
     src = test_data_dir / "configs" / "test-definition.yaml"
-    with open(src) as f:
-        cfg = yaml.safe_load(f)
-
-    cfg["analysis"]["output_path"] = str(tmp_output_dir)
-    # Rewrite relative dataset paths to absolute, so the test is CWD-independent.
-    for _, block in cfg["data"].items():
-        block["path"] = str(test_data_dir / "data" / Path(block["path"]).name)
-
     out = tmp_path / "config.yaml"
-    out.write_text(yaml.safe_dump(cfg))
+    out.write_text(f"extends: {src}\nenvironment: {{output: {tmp_output_dir}}}\n")
     return out, tmp_output_dir
 
 
@@ -108,6 +96,11 @@ def test_test_definition_runs_end_to_end(rewritten_config):
                 img.verify()
 
 
+def _is_lfs_pointer(path: Path) -> bool:
+    with path.open("rb") as fh:
+        return fh.read(24).startswith(b"version https://git-lfs")
+
+
 def _all_outputs(output_dir: Path):
     for plot_name, files in EXPECTED_FILES.items():
         for fname in files:
@@ -123,6 +116,9 @@ def test_test_definition_matches_baselines(rewritten_config):
             "No baselines committed; rerun with CLIMATEGRAPH_UPDATE_BASELINES=1 "
             f"to generate them under {BASELINE_DIR}"
         )
+
+    if not update and any(_is_lfs_pointer(p) for p in BASELINE_DIR.rglob("*.jpg")):
+        pytest.skip("Baselines are git-lfs pointers, not images.")
 
     AppKernel().run(config_path)
 

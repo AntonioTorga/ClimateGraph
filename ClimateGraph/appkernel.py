@@ -1,20 +1,13 @@
-"""Execution and state management.
+"""Running a control file: logging, the dask cluster, then plan, compute and draw.
 
-Connects the modules of the application to each other: holds the registries of
-the objects the parser built, promotes the control file's ``analysis`` block to
-run-scoped settings, and dispatches the jobs those objects describe.
-
-The main loop lives in :meth:`AppKernel.run`. Plotting is the only job type
-dispatched today; analysis jobs are the intended next one.
+The main loop lives in :meth:`AppKernel.run`.
 """
 
 import logging
 import sys
 import time
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from pathlib import Path
-
-from ClimateGraph.utils.parser import Parser
 
 log = logging.getLogger(__name__)
 
@@ -58,119 +51,14 @@ class _SeverityColour(logging.Formatter):
 
 
 class AppKernel:
-    """ClimateGraph execution and state manager. Orquestrates the other modules."""
+    """Runs a control file: sets up logging and the cluster, then plans, computes and draws."""
 
     def __init__(self):
-        """Create an empty kernel. Registries and settings are filled by :meth:`run`."""
-        self.analysis = None
-        self.data = None
-        self.domains = None
-        self.plots = None
-
+        """Create a kernel. Settings are filled by :meth:`run`."""
         self.debug = None
         self.verbose = None
         self.output_path = None
         self.workers = None
-
-    def read_control(self, control_path: Path):
-        """Read and validate a control file through the :class:`~ClimateGraph.utils.parser.Parser`.
-
-        Parameters
-        ----------
-        control_path : Path
-            Pathlib path to a control file.
-
-        Returns
-        -------
-        BaseModel, Dict[str, Data], Dict[str, Plot], Dict[str, Domain]
-            All necessary data for running a ClimateGraph execution
-        """
-        analysis, data, plots, domains = Parser.parse_control(control_path)
-        return analysis, data, plots, domains
-
-    def load_data(self):
-        """Eagerly load every registered dataset.
-
-        Not called by :meth:`run`, which relies on :class:`~ClimateGraph.data.Data`
-        loading lazily on first access instead.
-        """
-        for name, data_obj in self.data.items():
-            log.info(f"Loading '{name}' dataset.")
-            data_obj.load_obj()
-
-    def plot(self):
-        """Dispatch one plotting job per registered plot, reporting progress.
-
-        Each job reports what it wrote and how long it took. On a run where
-        reading dominates, the first job carries the whole read and the rest
-        come back in seconds off the resample cache; the timings are what make
-        that visible.
-        """
-        total = len(self.plots)
-        for index, (name, plot_obj) in enumerate(self.plots.items(), start=1):
-            log.info(_bold("[%d/%d] %s"), index, total, name)
-            started = time.perf_counter()
-            plot_obj.plot()
-            log.info(
-                "      %d figures in %s",
-                plot_obj.figures_written,
-                _elapsed(time.perf_counter() - started),
-            )
-
-    def summary(self):
-        """Report the size of the run before any file is opened.
-
-        Every count comes from the parsed config, so this costs no IO. Paths
-        are already glob-expanded by ``DataModel.val_file_path``, and
-        ``Plot.expected_figures`` reads the fan-out off the plot config.
-        """
-        datasets, plots = self.data or {}, self.plots or {}
-        width = max((len(n) for n in (*datasets, *plots)), default=0)
-
-        log.info("Run summary")
-        for name, dataset in datasets.items():
-            paths = dataset.path if isinstance(dataset.path, list) else [dataset.path]
-            log.info(
-                "  data  %-*s  %4d files  %s via %s",
-                width,
-                name,
-                len(paths),
-                type(dataset).__name__,
-                # The reader is held as a class, not an instance.
-                getattr(dataset.reader, "__name__", dataset.reader),
-            )
-        if self.domains:
-            log.info("  domains  %s", ", ".join(self.domains))
-
-        total = 0
-        for name, plot_obj in plots.items():
-            figures = plot_obj.expected_figures()
-            total += figures
-            log.info(
-                "  plot  %-*s  %4d figures  %s",
-                width,
-                name,
-                figures,
-                plot_obj.plot_config.type,
-            )
-        log.info("  total %d figures -> %s", total, self.output_path)
-
-    def set_analysis_data(self, analysis: dict | None = None):
-        """Promote the control file's ``analysis`` block to kernel settings.
-
-        Parameters
-        ----------
-        analysis : dict, optional
-            Mapping holding ``output_path``, ``debug`` and ``workers``. Defaults
-            to the block read from the control file.
-        """
-        if analysis is None:
-            analysis = self.analysis
-
-        self.debug = analysis.get("debug", False)
-        self.verbose = analysis.get("verbose", False)
-        self.output_path = analysis.get("output_path", Path("./"))
-        self.workers = analysis.get("workers")
 
     def _configure_logging(self):
         """Route records to stdout or stderr by severity, and set verbosity.
@@ -229,53 +117,96 @@ class AppKernel:
         control_path: Path,
         debug_override: bool = False,
         verbose_override: bool = False,
+        mode: str = "run",
+        force: bool = False,
     ):
-        """Run the ClimateGraph routine.
+        """Run a control file: plan, execute once, draw every figure.
 
-        Reads the control file, sets up the run-scoped settings, reports the
-        size of the run, dispatches the plotting jobs, then clears the
-        registries.
+        Reports the plan before reading, then per plot the figures written
+        and how long they took. Every step runs before the first plot draws.
 
         Parameters
         ----------
         control_path : Path
-            Path of the configuration file for the ClimateGraph run.
-        debug_override : bool, optional
-            CLI ``--debug`` flag. ORed with the control file's ``debug`` value:
-            either source enables DEBUG, neither disables it. Default False.
-        verbose_override : bool, optional
-            CLI ``--verbose`` flag, ORed with the control file the same way.
+            The control file.
+        debug_override, verbose_override : bool, optional
+            CLI flags, ORed with ``environment.log``.
+        mode : str, optional
+            ``run`` computes what the cache lacks and draws; ``process`` only
+            computes and saves; ``graph`` draws from the cache alone and never
+            reads a source.
+        force : bool, optional
+            Compute every step again, ignoring and rewriting the cache.
+
+        Raises
+        ------
+        CacheMiss
+            In ``graph`` mode, when a step the figures need is not saved.
         """
-        # Configured twice: once on the CLI flags so parsing errors are covered
-        # at the requested level, once more with the control file's own values.
+        from ClimateGraph.config import load_config
+        from ClimateGraph.plot.render import render
+        from ClimateGraph.products import assemble, build, describe, execute
+        from ClimateGraph.products.cache import Cache, CacheMiss
+
         self.debug, self.verbose = debug_override, verbose_override
         self._configure_logging()
 
-        self.analysis, self.data, self.plots, self.domains = self.read_control(
-            control_path
-        )
-
-        self.set_analysis_data()
-        self.debug = debug_override or self.debug
-        self.verbose = verbose_override or self.verbose
+        cfg = load_config(control_path)
+        environment = cfg.environment
+        self.workers = environment.workers
+        self.output_path = environment.output
+        self.debug = debug_override or environment.log == "debug"
+        self.verbose = verbose_override or environment.log == "verbose"
         self._configure_logging()
+        if environment.log == "quiet" and not (self.debug or self.verbose):
+            logging.getLogger("ClimateGraph").setLevel(logging.WARNING)
 
-        self.summary()
+        plan = build(cfg)
+        cache = Cache.of(plan)
+        if cache is None and mode == "graph":
+            raise CacheMiss([], None)
+        if cache is None and mode == "process":
+            log.warning(
+                "environment.cache is false: process computes and saves nothing."
+            )
+        log.info("Run summary")
+        for line in describe(plan):
+            log.info("  %s", line.strip())
+
         started = time.perf_counter()
-        # if self.eager : self.load_data()
-        with self._dask_client():
-            self.plot()
-        # self.stats() TODO: add a module for stats
-
-        written = sum(p.figures_written for p in self.plots.values())
+        # graph mode reads no source and starts no cluster.
+        cluster = nullcontext() if mode == "graph" else self._dask_client()
+        with cluster:
+            results = execute(plan, cache, force=force, only_cache=mode == "graph")
+            log.info("Data ready in %s", _elapsed(time.perf_counter() - started))
+            if mode == "process":
+                log.info(
+                    _bold("Done: %d step(s) ready in %s -> %s"),
+                    len(results),
+                    _elapsed(time.perf_counter() - started),
+                    cache.root if cache is not None else "nowhere",
+                )
+                return
+            figures = assemble(plan, results)
+            by_plot = {
+                name: [f for f in figures if f.plot == name] for name in cfg.plots
+            }
+            for index, (name, own) in enumerate(by_plot.items(), start=1):
+                log.info(_bold("[%d/%d] %s"), index, len(by_plot), name)
+                drawn = time.perf_counter()
+                for figure in own:
+                    render(figure, cfg)
+                log.info(
+                    "      %d figures in %s",
+                    len(own),
+                    _elapsed(time.perf_counter() - drawn),
+                )
         log.info(
             _bold("Done: %d figures in %s -> %s"),
-            written,
+            len(figures),
             _elapsed(time.perf_counter() - started),
-            self.output_path,
+            environment.output,
         )
-
-        self.data, self.plots, self.domains = None, None, None
 
     @contextmanager
     def _dask_client(self):

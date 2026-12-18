@@ -67,7 +67,7 @@ def _reference_value(data, at, coord: str | None = None):
             raise ValueError(
                 f"'at: {at.value}' needs {coord!r} to line up one-to-one with the "
                 f"data ({positions.size} positions for {values.size} values). "
-                "Reduce the other dimensions with 'dim_reduce' first."
+                "Reduce the other dimensions with 'reduce' first."
             )
         picker = np.nanargmax if at is ReferenceEnum.argmax else np.nanargmin
         return positions[int(picker(values))]
@@ -91,7 +91,9 @@ class DecorationConfig(ExpandableModel):
     dataset: str | None = None
     var: str | None = None
     x: str | None = None
-    time: str | None = None
+    when: str | None = None
+    # As on a layer, the '*' entry names how the leftover dims collapse —
+    # which is how an `argmax` over (time, site) gets a dim to work on.
     dim_reduce: dict[str, str | dict] | None = None
     unit: str | None = None
     label: str | None = None
@@ -141,7 +143,7 @@ class LineConfig(DecorationConfig):
         if computed:
             raise ValueError(
                 f"{self.type!r} decoration: {computed} are statistics of the data, "
-                "so it needs a 'dataset'. A fixed numeric 'at' does not."
+                "so it needs a 'source'. A fixed numeric 'at' does not."
             )
         return self
 

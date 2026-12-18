@@ -11,6 +11,8 @@ from pydantic import BaseModel
 
 from ClimateGraph.utils.registry import RegistryMixin
 
+from .axes import config_style
+
 if TYPE_CHECKING:
     import matplotlib as mpl
     import xarray as xr
@@ -20,9 +22,9 @@ class Primitive(RegistryMixin, ABC):
     """The Primitive abstract class.
 
     A minimal rendering unit — the atomic building block of a ``type: custom``
-    plot. A primitive does no data processing of its own: the plot orchestrator
-    resolves the dataset/var, applies the domain, filters time, reduces dims and
-    converts units, then hands the prepared ``xr.DataArray`` to ``render`` along
+    plot. A primitive does no data processing of its own: the planner reads,
+    selects, compares, aggregates, reduces and converts each layer's data, and
+    the renderer hands the prepared ``xr.DataArray`` to ``render`` along
     with the coordinate names bound to each axis. The primitive only draws and
     returns the matplotlib artist, so legends and colorbars stay a figure-level
     concern of the orchestrator.
@@ -57,7 +59,7 @@ class Primitive(RegistryMixin, ABC):
         """
         self.name = name
         self.subplot_config = subplot_config
-        self.style = dict(getattr(subplot_config, "model_extra", None) or {})
+        self.style = config_style(subplot_config)
 
     @classmethod
     def get_primitive_class(cls, name: str):
@@ -122,7 +124,7 @@ class Primitive(RegistryMixin, ABC):
         ax : matplotlib Axes
             The shared axes to draw on.
         data : xr.DataArray | xr.Dataset
-            Fully prepared data (domain/time/dim-reduce/unit already applied).
+            Fully prepared data (selection, period, reductions and unit applied).
             A Dataset keyed by role when the primitive declares
             ``required_vars``, the plot's variable as a lone array otherwise.
         x : str | None

@@ -2,42 +2,32 @@
 #
 # `arrows` is the only primitive that needs two variables. It names them by
 # role, so the model's components (u10/v10) and a station network's speed and
-# direction are the same primitive spelled two ways. Here the evening hour is
-# chosen, when the valley breeze has collapsed and the pollution builds.
-analysis:
-  output_path: "./docs/examples/output"
+# direction are the same primitive spelled two ways.
+environment:
+  output: ../output/arrows      # relative to this file
+  figure: {format: png, dpi: 110}
 
-data:
+variables:
+  PM25: ug/m**3
+  U10: m/s
+  V10: m/s
+
+sources:
   MODEL:
-    path: "./docs/examples/data/model.nc"
-    topology: RegularGrid
     reader: defaultgrid
+    path: ../data/model.nc
     vars:
-      PM25: {name: pm25, unit: "ug/m**3"}
-      U10: {name: u10, unit: "m/s"}
-      V10: {name: v10, unit: "m/s"}
+      PM25: pm25 [ug/m**3]
+      U10: u10 [m/s]
+      V10: v10 [m/s]
 
 plots:
   arrows:
     type: custom
-    time: "8/6/2021"
-    vars: {PM25: "ug/m**3"}
-    title: "PM2.5 and the 10 m wind"
-    figsize: [7.5, 5.5]
-    dpi: 110
-    format: png
-    subplots:
-      - type: contourf
-        dataset: MODEL
-        x: longitude
-        y: latitude
-        levels: 14
-        cmap: YlOrBr
-      - type: arrows
-        dataset: MODEL
-        x: longitude
-        y: latitude
-        u: U10
-        v: V10
-        thin: 3
-        color: "0.15"
+    when: "2021-06-08"
+    vars: [PM25]
+    title: PM2.5 and the 10 m wind
+    style: {figsize: [7.5, 5.5]}
+    layers:
+      - {type: contourf, source: MODEL, x: longitude, y: latitude, levels: 14, cmap: YlOrBr}
+      - {type: arrows, source: MODEL, x: longitude, y: latitude, u: U10, v: V10, thin: 3, color: "0.15"}

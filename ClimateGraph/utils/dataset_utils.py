@@ -13,7 +13,8 @@ import numpy as np
 import pint_xarray  # noqa: F401
 import xarray as xr
 
-from .general_utils import ReductionMethodEnum, manage_time_interval
+from . import units  # noqa: F401
+from .general_utils import ReductionMethodEnum
 
 log = logging.getLogger(__name__)
 
@@ -67,6 +68,47 @@ def _record(obj: xr.Dataset | xr.DataArray, entry: str) -> None:
     log.debug(log_item)
 
 
+# The `dim_reduce` key standing for "every dimension not named here and not
+# drawn against". It cannot be a real dimension name, so the two never clash.
+REST_DIM = "*"
+
+
+def rest_reduction(spec: dict[str, str | dict] | None) -> ReductionMethodEnum:
+    """How to collapse the dimensions a figure neither names nor draws.
+
+    A plot reduces whatever is left after ``dim_reduce`` and after the axes
+    are set aside, and that final reduction is one more entry of the same
+    ``dim_reduce`` vocabulary rather than a field of its own.
+
+    Parameters
+    ----------
+    spec : dict[str, str | dict] | None
+        A ``dim_reduce`` mapping, or None.
+
+    Returns
+    -------
+    ReductionMethodEnum
+        The named method, or ``mean`` when the spec says nothing.
+
+    Raises
+    ------
+    ValueError
+        If the entry names a method that does not exist, or asks to select
+        rather than reduce — ``isel`` on an unnamed dimension has no index to
+        go by.
+    """
+    entry = (spec or {}).get(REST_DIM)
+    if entry is None:
+        return ReductionMethodEnum.mean
+    method = entry if isinstance(entry, str) else entry.get("method", "mean")
+    if method in ("isel", "sel"):
+        raise ValueError(
+            f"reduce {REST_DIM!r} reduces the dimensions left over, so it "
+            f"takes a reduction ('mean', 'max', ...), not {method!r}."
+        )
+    return ReductionMethodEnum(method)
+
+
 def dim_reduction(
     obj: xr.Dataset | xr.DataArray,
     spec: dict[str, str | dict],
@@ -86,6 +128,11 @@ def dim_reduction(
             {"method": "isel", "value": 0}
             {"method": "sel", "value": 5.0}
             {"method": "mean"}
+
+        The ``"*"`` key is not a dimension and is skipped here; it names the
+        reduction applied to whatever is left over, which only the plot layer
+        knows because it depends on the axes being drawn. See
+        ``rest_reduction``.
     name : str
         Identifier for history recording (e.g. dataset name or variable name).
 
@@ -95,12 +142,19 @@ def dim_reduction(
         The object with the specified dimensions reduced/selected.
     """
     for dim, dim_spec in spec.items():
-        if dim not in obj.dims:
+        if dim == REST_DIM or dim not in obj.dims:
             continue
-        method = (
-            dim_spec if isinstance(dim_spec, str) else dim_spec.get("method", "mean")
-        )
-        value = None if isinstance(dim_spec, str) else dim_spec.get("value")
+        if (
+            isinstance(dim_spec, dict)
+            and len(dim_spec) == 1
+            and next(iter(dim_spec)) in ("isel", "sel")
+        ):
+            # The v2 shorthand: {isel: 0} is {method: isel, value: 0}.
+            ((method, value),) = dim_spec.items()
+        elif isinstance(dim_spec, str):
+            method, value = dim_spec, None
+        else:
+            method, value = dim_spec.get("method", "mean"), dim_spec.get("value")
         if method == "isel":
             idx = value if value is not None else 0
             obj = obj.isel({dim: idx})
@@ -113,6 +167,63 @@ def dim_reduction(
             obj = obj.reduce(func, dim)
             _record(obj, f"{name} reduced {dim!r} with {method}")
     return obj
+
+
+def reduce_vars(
+    ds: xr.Dataset,
+    spec: dict | None,
+    var_specs: dict | None,
+    skip: tuple[str, ...] = (),
+    name: str = "",
+) -> xr.Dataset:
+    """Apply a dataset-wide ``dim_reduce``, overridden per variable.
+
+    A variable's own ``reduce`` wins over the dataset's entry for the same
+    dimension, so O3 can stay at the surface while NO2 is summed over the
+    column. Without per-variable entries this is ``dim_reduction`` on the
+    whole dataset.
+
+    Parameters
+    ----------
+    ds : xr.Dataset
+        Data to reduce.
+    spec : dict | None
+        The dataset-wide entries.
+    var_specs : dict | None
+        Variable specs keyed by canonical name; each may carry ``reduce``.
+    skip : tuple[str, ...]
+        Dimensions to leave alone, such as the one files are concatenated on.
+    name : str
+        Identifier for history records.
+
+    Returns
+    -------
+    xr.Dataset
+        The reduced dataset.
+    """
+    spec = {d: s for d, s in (spec or {}).items() if d not in skip}
+    per_var = {
+        var: {d: s for d, s in vs["reduce"].items() if d not in skip}
+        for var, vs in (var_specs or {}).items()
+        if isinstance(vs, dict) and vs.get("reduce")
+    }
+    if not any(per_var.values()):
+        return dim_reduction(ds, spec, name=name) if spec else ds
+
+    reduced = {}
+    for var in ds.data_vars:
+        merged = {**spec, **per_var.get(var, {})}
+        da = dim_reduction(ds[var], merged, name=f"{name} {var}") if merged else ds[var]
+        # A selected dim leaves a scalar coord, and a coord spanning a reduced
+        # dim changes shape; either would clash with a variable that kept it.
+        clashing = [
+            c
+            for c in da.coords
+            if c not in da.dims
+            and (da[c].ndim == 0 or (c in ds.coords and da[c].dims != ds[c].dims))
+        ]
+        reduced[var] = da.drop_vars(clashing)
+    return xr.Dataset(reduced, attrs=ds.attrs)
 
 
 # TODO: make this into accessors
@@ -130,6 +241,63 @@ _ALLOWED_BINOPS = {
     ast.Mod: _op.mod,
 }
 _ALLOWED_UNARYOPS = {ast.UAdd: _op.pos, ast.USub: _op.neg}
+
+
+def operation_names(operation: str) -> set[str]:
+    """The variable names an operation references, checking its syntax.
+
+    Applies the same leading-operator shorthand and the same node rules as
+    ``apply_operation``, without evaluating anything.
+
+    Parameters
+    ----------
+    operation : str
+        Arithmetic expression, as in ``apply_operation``.
+
+    Returns
+    -------
+    set[str]
+        The names used, including ``x`` when the expression refers to the
+        variable's own data.
+
+    Raises
+    ------
+    ValueError
+        If the expression does not parse or uses anything but arithmetic on
+        names and numeric constants.
+    """
+    expr = operation.strip()
+    if expr[:1] in {"*", "/", "+", "-"}:
+        expr = "x" + expr
+    try:
+        tree = ast.parse(expr, mode="eval")
+    except SyntaxError as err:
+        raise ValueError(
+            f"Operation {operation!r} does not parse ({err.msg})."
+        ) from err
+
+    names: set[str] = set()
+
+    def _walk(node):
+        if isinstance(node, ast.Expression):
+            _walk(node.body)
+        elif isinstance(node, ast.BinOp) and type(node.op) in _ALLOWED_BINOPS:
+            _walk(node.left)
+            _walk(node.right)
+        elif isinstance(node, ast.UnaryOp) and type(node.op) in _ALLOWED_UNARYOPS:
+            _walk(node.operand)
+        elif isinstance(node, ast.Constant) and isinstance(node.value, (int, float)):
+            return
+        elif isinstance(node, ast.Name):
+            names.add(node.id)
+        else:
+            raise ValueError(
+                f"Unsupported operation {operation!r}: only arithmetic on "
+                "declared variables and numeric constants is allowed."
+            )
+
+    _walk(tree)
+    return names
 
 
 def apply_operation(operation: str, variables: dict[str, xr.DataArray]) -> xr.DataArray:
@@ -191,101 +359,6 @@ def apply_operation(operation: str, variables: dict[str, xr.DataArray]) -> xr.Da
     result = _eval(ast.parse(expr, mode="eval"))
     _record(result, f"computed: {operation}")
     return result
-
-
-def normalize_vars(
-    vars: dict[str, dict] | list[str] | None,
-) -> dict[str, dict] | None:
-    """Coerce the user-supplied ``vars`` into the canonical
-    dict-or-None shape the rest of the pipeline expects.
-
-    - a dict returned unchanged (today's full form, units optional);
-    - a plain list[str] of file-native names — expanded to an identity
-      mapping with null units, e.g. ``["PM10"] -> {"PM10": {"name": "PM10",
-      "unit": None, "operation": None}}``.
-    - None (omitted) — returned as ``None`` so the readers keep every
-      variable under its file-native name.
-
-    Parameters
-    ----------
-    vars : dict[str, dict] | list[str] | None
-        The raw vars declaration.
-
-    Returns
-    -------
-    dict[str, dict] | None
-        var dict mapping (cannonical names), or ``None`` when nothing was declared.
-    """
-    if isinstance(vars, list):
-        return {name: {"name": name, "unit": None, "operation": None} for name in vars}
-    return vars
-
-
-def variable_aggregation(ds: xr.Dataset, aggregation_dict: dict) -> xr.Dataset:
-    """Creates new variable from variable aggregation.
-
-    Parameters
-    ----------
-    ds : xr.Dataset
-        Dataset to perform aggregations.
-    aggregation_dict : dict
-        Aggregation dictionary. Maps new variable names a mapping of variable to ponderation weight.
-
-    Returns
-    -------
-    xr.Dataset
-        Dataset with the aggregated variables included.
-    """
-    # key: new variable
-    # value: dict with dict(old variable : ponderations to sum)
-    new_vars = dict()
-
-    for new_var, ponderations in aggregation_dict.items():
-        xa = None
-        for name_var, ponderation in ponderations.items():
-            if xa is None:
-                xa = ds[name_var].copy() * ponderation
-            else:
-                xa += ds[name_var] * ponderation
-
-        new_vars[new_var] = xa
-
-    return ds.assign(new_vars)
-
-
-def time_resampling(
-    ds: xr.Dataset | xr.DataArray,
-    timestep: str | None = None,
-    time_interval: str | None = None,
-    reduction_method: ReductionMethodEnum = ReductionMethodEnum.mean,
-) -> xr.Dataset | xr.DataArray:
-    """Implements time resampling and alignment.
-
-    Parameters
-    ----------
-    ds : xr.Dataset | xr.DataArray
-        Dataset to be processed.
-    timestep : str | None, optional
-        Timestep in which to resample the dataset. If None no resampling happens, by default None
-    time_interval : str | None, optional
-        Time interval to filter the dataset. If None no selection happens, by default None
-    reduction_method : ReductionMethodEnum, optional
-        Reduction method for the resampling, by default ReductionMethodEnum.mean
-
-    Returns
-    -------
-    xr.Dataset | xr.DataArray
-        Resampled and aligned dataset.
-    """
-    if time_interval is not None:
-        start, end = manage_time_interval(time_interval)
-        ds = ds.sel({"time": slice(start, end)})
-        _record(ds, f"selected time interval {start} to {end}")
-    if timestep is not None:
-        freq = getattr(timestep, "freq", timestep)
-        ds = getattr(ds.resample(time=freq), reduction_method.value)()
-        _record(ds, f"resampled time to {timestep} ({reduction_method.value})")
-    return ds
 
 
 def change_unit(

@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
-import unicodedata
 from pathlib import Path
 
 import pandas as pd
 import xarray as xr
+
+from ClimateGraph.utils.table_utils import strip_accents
 
 from ..reader import ReadSpec
 from .csv_base import CSVPointSurfaceReader
@@ -27,6 +28,12 @@ class VariablePerFileReader(CSVPointSurfaceReader):
     """
 
     type_aliases = ["variable-per-file"]
+
+    class Options(CSVPointSurfaceReader.Options):
+        """Adds the file each variable is read from."""
+
+        var_files: dict[str, str]
+
     default_station_key = "Estación"
     default_time_col = "Fecha"
     time_format = "%d-%b-%Y %H:%M:%S"
@@ -83,9 +90,10 @@ class VariablePerFileReader(CSVPointSurfaceReader):
 
     @staticmethod
     def _norm_site_key(value) -> str:
-        # Strip accents, drop spaces, uppercase — turns the Excel "Guamaní" /
-        # "El Camal" into the CSV headers "GUAMANI" / "ELCAMAL".
-        """Normalize a site identifier so metadata and data join reliably."""
-        s = unicodedata.normalize("NFKD", str(value))
-        s = "".join(c for c in s if not unicodedata.combining(c))
-        return s.upper().replace(" ", "")
+        """Normalize a site identifier so metadata and data join reliably.
+
+        Strips accents, drops spaces and uppercases, which turns the Excel
+        ``"Guamaní"`` / ``"El Camal"`` into the CSV headers ``"GUAMANI"`` /
+        ``"ELCAMAL"``.
+        """
+        return strip_accents(value).upper().replace(" ", "")

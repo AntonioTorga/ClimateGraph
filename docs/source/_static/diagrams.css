@@ -1,0 +1,16 @@
+/* Containers for the inline SVG diagrams in _static/diagrams/; each SVG carries its own style. */
+.diagram {
+  overflow-x: auto;
+  margin: 1.2rem 0 0.3rem;
+}
+.diagram svg.cg {
+  display: block;
+  width: 100%;
+  height: auto;
+  min-width: 640px;
+}
+
+/* A grid of figures on the home and examples pages. */
+table.figure-grid { border: none; }
+table.figure-grid td { border: none; padding: 0.3rem; vertical-align: top; }
+table.figure-grid img { width: 100%; height: auto; }

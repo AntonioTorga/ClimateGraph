@@ -1,0 +1,19 @@
+# The smallest useful control file: one variable, one source, one plot.
+environment:
+  output: ../results/minimal         # relative to this file
+
+variables:
+  PM25: ug/m**3
+
+sources:
+  SINCA:
+    reader: sinca
+    path: ../data/SINCA-CAL-Daily-2000-2026.nc
+    vars:
+      PM25: PM25_ug|m3 [ug/m**3]
+
+plots:
+  pm25:
+    type: timeseries
+    compare: [SINCA]
+    when: 2019-01 .. 2019-12

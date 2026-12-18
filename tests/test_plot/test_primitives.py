@@ -26,6 +26,7 @@ from ClimateGraph.plot.primitives import (
     Series,
     SeriesConfig,
 )
+from ClimateGraph.utils.dataset_utils import rest_reduction
 from ClimateGraph.utils.general_utils import ReductionMethodEnum
 
 
@@ -55,7 +56,7 @@ class TestPrimitiveRegistry:
 class TestPrimitiveConfigs:
     def test_series_defaults_and_required_x(self):
         cfg = SeriesConfig(type="series", dataset="d", x="time")
-        assert cfg.reduction_method.value == "mean"
+        assert rest_reduction(cfg.dim_reduce) is ReductionMethodEnum.mean
         assert cfg.var is None and cfg.unit is None
 
     def test_series_missing_x_rejected(self):
@@ -307,9 +308,9 @@ class TestQualifiedVarRefs:
         assert (cfg.dataset, cfg.var) == ("OBS", "PM25")
 
     def test_a_layer_naming_no_dataset_at_all_is_rejected(self):
-        with pytest.raises(ValidationError, match="DATASET::VAR"):
+        with pytest.raises(ValidationError, match="SOURCE::VAR"):
             SeriesConfig(type="series", x="time", var="PM25")
 
     def test_a_role_naming_no_dataset_is_rejected(self):
-        with pytest.raises(ValidationError, match="name no dataset"):
+        with pytest.raises(ValidationError, match="name no source"):
             BandConfig(type="band", x="time", lower="lo", upper="MODEL::hi")
